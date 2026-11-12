@@ -1150,18 +1150,22 @@ function renderResults(C) {
 }
 
 /* ---------------- 6 計算明細 ---------------- */
+/* 計算明細一律顯示全伸臂最不利條件（應力比最大之斷面、伸臂長度與荷重點），鎖定不可修改 */
 function renderDetailShell() {
-  const u = S.ui.det;
-  if (u.s >= S.stages.length) u.s = 0;
-  if (u.r >= S.stages[u.s].rows.length) u.r = 0;
-  if (u.k >= S.booms.length) u.k = 0;
   $('#p6').innerHTML = `<h2>⑥ 計算明細（代入式）</h2>
-  <div class="card flex" style="align-items:center">
-    <label>伸臂長 <select id="dS">${S.stages.map((st, s) => `<option value="${s}" ${u.s === s ? 'selected' : ''}>${f(st.len, 2)} m</option>`).join('')}</select></label>
-    <label>荷重點 <select id="dR">${S.stages[u.s].rows.map((r, i) => `<option value="${i}" ${u.r === i ? 'selected' : ''}>${f(r[0], 0)} kgf／R ${f(r[1], 3)} m</option>`).join('')}</select></label>
-    <label>斷面 <select id="dK">${S.booms.map((_, k) => `<option value="${k}" ${u.k === k ? 'selected' : ''}>${secName(k)}</option>`).join('')}</select></label>
-    <button class="sm" data-act="govern">跳至此斷面最不利條件</button>
-  </div><div class="card formula" id="detail"></div>`;
+  <div class="card flex" style="align-items:center" id="detBar"></div><div class="card formula" id="detail"></div>`;
+}
+function govDet(C) {
+  let k = -1;
+  C.sum.forEach((m, i) => { if (m.gov && (k < 0 || m.u > C.sum[k].u)) k = i; });
+  return k < 0 ? null : { s: C.sum[k].gov.s, r: C.sum[k].gov.r, k, u: C.sum[k].u };
+}
+function detBarHTML(g) {
+  if (!g) return '<span class="note">尚無可計算之荷重點，完成輸入後自動帶出最不利條件。</span>';
+  const st = S.stages[g.s], row = st.rows[g.r];
+  const box = (lbl, v) => `<span>${lbl} <b class="calc" style="display:inline-block;padding:2px 10px;border:1px solid var(--line);border-radius:5px;background:#f3f5f8">${v}</b></span>`;
+  return `${box('伸臂長', f(st.len, 2) + ' m')}${box('荷重點', f(row[0], 0) + ' kgf／R ' + f(row[1], 3) + ' m')}${box('斷面', secName(g.k))}
+    <span class="note">🔒 自動帶出最不利條件（最大應力比 ${f(g.u, 3)}），不可修改</span>`;
 }
 function detailHTML(C, s, r, k) {
   const d = S.design;
@@ -1475,19 +1479,23 @@ function updateComputed() {
   }
   S.stages.forEach((_, s) => { const e = $(`#geo-${s}`); if (e) e.innerHTML = drawStage(s, C, 'as' + s); });
   renderResults(C);
-  const de = $('#detail'); if (de) { const u = S.ui.det; de.innerHTML = detailHTML(C, u.s, u.r, u.k); }
+  const de = $('#detail'); if (de) {
+    const g = govDet(C), bar = $('#detBar');
+    if (bar) bar.innerHTML = detBarHTML(g);
+    de.innerHTML = g ? detailHTML(C, g.s, g.r, g.k) : '';
+  }
   if (document.body.classList.contains('preview')) buildPrint();
   saveResult(C);
 }
 /* 申請案模式：以主控台 S1-3 荷重表（伸臂長度、荷重點）重建荷重性能表（同主控台 S3 起始資料之規則） */
-function loadChartFromHub() {
+function loadChartFromHub(quiet) {
   let c = null; try { c = JSON.parse(localStorage.getItem('hub')); } catch (e) {}
   const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(x) ? x : NaN; };
-  if (!c) return alert('讀不到申請案資料。');
+  if (!c) return quiet ? undefined : alert('讀不到申請案資料。');
   const ch = c.hasChart && c.origChart && (c.origChart.booms || []).length ? c.origChart : null;
   let lens = ((c.boom && c.boom.stages_m) || []).map(num).filter(x => x > 0);
   if (!lens.length && ch) lens = ch.booms.map(num).filter(x => x > 0);
-  if (!lens.length) return alert('S1-3 尚未建立荷重性能表或伸臂各段長度。');
+  if (!lens.length) return quiet ? undefined : alert('S1-3 尚未建立荷重性能表或伸臂各段長度。');
   const stages = lens.map(L => {
     const ci = ch ? ch.booms.findIndex(b => Math.abs(num(b) - L) < 0.02) : -1, rows = [];
     if (ci >= 0) ch.radii.forEach((r, ri) => {
@@ -1496,11 +1504,24 @@ function loadChartFromHub() {
     });
     return { len: L, rows: rows.length ? rows : [[null, null, null]] };
   }).reverse();   // 由全伸排到全縮
-  if (!confirm(`以 S1-3 帶入 ${stages.length} 種伸臂長度、共 ${stages.reduce((a, x) => a + x.rows.length, 0)} 個荷重點？\n目前的伸臂長度與荷重點將被取代。`)) return;
+  if (!quiet && !confirm(`以 S1-3 帶入 ${stages.length} 種伸臂長度、共 ${stages.reduce((a, x) => a + x.rows.length, 0)} 個荷重點？\n目前的伸臂長度與荷重點將被取代；全伸時各部位置（伸臂頭端位置 X、預設斷面位置）依伸臂長度自動帶入。`)) return;
   if (stages.length !== S.booms.length) setN(stages.length);
   stages.forEach((st, s) => { S.stages[s].len = st.len; S.stages[s].rows = st.rows; });
   S.design.thetaFromR = true;
+  if (S.est) applyHubX(S.est, xFromLens(lens));
   S.ui.det = { s: 0, r: 0, k: 0 };
+}
+/* 全伸時各節伸臂頭端位置（cm）：以伸出至該節之伸臂總長近似（伸臂長度由短到長 = 第 1 節 ~ 第 n 節） */
+function xFromLens(lens) { return lens.slice().sort((a, b) => a - b).map(L => Math.round(L * 1000) / 10); }
+/* 帶入伸臂頭端位置 X：斷面位置若為空白或舊預設值則依新 X 重算，自行輸入者保留；頂端滑輪銷 = 最末節頭端 */
+function applyHubX(E, X) {
+  const n = X.length, oldX = Array.isArray(E.X) ? E.X.slice() : [];
+  if (!Array.isArray(E.Xsec)) E.Xsec = [];
+  fixOldXsec(E);
+  for (let k = 1; k < n; k++) if (isNum(oldX[k - 1]) && isNum(E.Xsec[k]) && Math.abs(E.Xsec[k] - xsecDefault(oldX, k, n)) < 0.05) E.Xsec[k] = null;
+  E.X = X.slice(); E.Xsec.length = n;
+  for (let k = 0; k < n; k++) if (!isNum(E.Xsec[k])) E.Xsec[k] = xsecDefault(E.X, k, n);
+  fixXpin(E);
 }
 
 /* ---------------- STEP 1：選擇機具 ---------------- */
@@ -1601,9 +1622,6 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset && el.dataset.k && (el.type === 'checkbox' || el.tagName === 'SELECT')) onEdit(el);
   if (el.dataset && /^(est\.)?items\.\d+\.name$/.test(el.dataset.k || '')) { renderGeo(); updateComputed(); }
-  if (el.id === 'dS') { S.ui.det.s = +el.value; S.ui.det.r = 0; renderDetailShell(); updateComputed(); save(); }
-  if (el.id === 'dR') { S.ui.det.r = +el.value; updateComputed(); save(); }
-  if (el.id === 'dK') { S.ui.det.k = +el.value; updateComputed(); save(); }
   if (el.id === 'pvDetail' && document.body.classList.contains('preview')) buildPrint();
 });
 document.addEventListener('click', e => {
@@ -1616,7 +1634,7 @@ document.addEventListener('click', e => {
   const act = b.dataset.act, s = +b.dataset.s, r = +b.dataset.r, i = +b.dataset.i;
   switch (act) {
     case 'pick': if (S.src && !confirm(`選用 ${b.dataset.v} 原廠資料？目前輸入將被覆蓋。`)) return; pickMachine(b.dataset.v); window.scrollTo(0, 0); break;
-    case 'self': if (S.src && !confirm('開始自行計算？目前輸入將被覆蓋。')) return; startSelf($('#selfTpl').value); window.scrollTo(0, 0); break;
+    case 'self': if (S.src && !confirm('開始自行計算？目前輸入將被覆蓋。')) return; startSelf($('#selfTpl').value); if (window.CASE_ID) loadChartFromHub(true); window.scrollTo(0, 0); break;
     case 'resume': S.step = 2; break;
     case 'fromHub': loadChartFromHub(); break;
     case 'toStep1': S.step = 1; window.scrollTo(0, 0); break;
@@ -1633,7 +1651,6 @@ document.addEventListener('click', e => {
     case 'omAdd': S.design.omegaTable.push([null, null]); break;
     case 'omDel': S.design.omegaTable.splice(i, 1); break;
     case 'omReset': S.design.omegaTable = defaultOmegaTable(); break;
-    case 'govern': { const C = compute(), g = C.sum[S.ui.det.k].gov; if (!g) return; S.ui.det.s = g.s; S.ui.det.r = g.r; break; }
     default: return;
   }
   save(); renderAll();
@@ -1711,14 +1728,7 @@ function mergeSelf(sd) {
   const E = S.est;
   E.m = Math.max(1, Math.min(n, sd.m || E.m || 2));
   // 位置：伸臂頭端 X 一律依 S1-3 伸臂長度更新；斷面位置若仍為舊預設值則隨之重算，自行輸入者保留
-  if (sd.X && sd.X.length === n) {
-    const oldX = E.X.slice();
-    fixOldXsec(E);
-    for (let k = 1; k < n; k++) if (isNum(oldX[k - 1]) && isNum(E.Xsec[k]) && Math.abs(E.Xsec[k] - xsecDefault(oldX, k, n)) < 0.05) E.Xsec[k] = null;
-    E.X = sd.X.slice();
-    for (let k = 0; k < n; k++) if (!isNum(E.Xsec[k])) E.Xsec[k] = xsecDefault(E.X, k, n);
-    fixXpin(E);
-  }
+  if (sd.X && sd.X.length === n) applyHubX(E, sd.X);
   // 重量：一律以 S2-5 為準（原廠／實測值或推估值皆覆寫；本函式只在使用者按「依 S1／S2 重新帶入」時執行）
   const putG = (it, v) => { if (isNum(v)) it.G = v; };
   const others = E.items.filter(it => it.kind === 'att');
