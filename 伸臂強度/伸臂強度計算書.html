@@ -295,8 +295,24 @@ function fixOldXsec(E) {
   const n = E.Xsec.length;
   for (let k = 1; k < n; k++) if (Number.isFinite(E.X[k - 1]) && E.Xsec[k] === E.X[k - 1]) E.Xsec[k] = xsecDefault(E.X, k, n);
 }
+/* 斷面位置合理性：第 k 節斷面須位於前一節斷面外側、且不超過前一節頭端（X[k−1]）；不合理（含空白、負值）者改為預設值。
+   例：舊版空白範本增加節數時 x斷面 = null − 10 = −10 cm，使油壓缸等在該斷面產生不存在的力臂 */
+function fixBadXsec(E) {
+  if (!E || !Array.isArray(E.X) || !Array.isArray(E.Xsec)) return false;
+  const n = E.X.length, ok = Number.isFinite; let ch = false;
+  if (!(E.Xsec[0] > 0)) { E.Xsec[0] = 100; ch = true; }
+  for (let k = 1; k < n; k++) {
+    if (!ok(E.X[k - 1])) continue;
+    const v = E.Xsec[k];
+    if (!ok(v) || v <= E.Xsec[k - 1] || v > E.X[k - 1]) { E.Xsec[k] = xsecDefault(E.X, k, n); ch = true; }
+  }
+  return ch;
+}
 /* 頂端滑輪銷位置 Xpin（全伸，自旋轉中心起算）＝ 最大伸臂長度（最末節伸臂頭端 X）；不另行輸入 */
 function xpinOf(E) { return E && Array.isArray(E.X) && E.X.length ? Number(E.X[E.X.length - 1]) : NaN; }
+/* 伸縮油壓缸數量上限 = 伸臂節數 − 1（第 1 節固定，每支油壓缸至少帶動 1 節）；下限 1 */
+function maxCyl(n) { return Math.max(1, (n == null ? S.booms.length : n) - 1); }
+function clampM(v, n) { const x = Math.round(Number(v)); return Math.max(1, Math.min(maxCyl(n), Number.isFinite(x) && x > 0 ? x : 1)); }
 function fixXpin(E) { if (E) { delete E.XpinOv; E.Xpin = xpinOf(E); } }
 function migrate(o) {
   const b = baseState();
@@ -312,7 +328,7 @@ function migrate(o) {
     const m = MACHINES[S2.src].data();
     LOCK_KEYS.forEach(k => S2[k] = m[k]); S2.est = m.est; S2.geoMode = 'oem'; S2.project.model = m.project.model;
     if (m.design && m.design.rOff != null) S2.design.rOff = m.design.rOff;   // 伸臂腳銷偏移 a 為機具固有尺寸，以資料庫為準
-  } else if (S2.src === 'self') { S2.geoMode = 'est'; if (S2.est && Array.isArray(S2.est.Xsec) && !(S2.est.Xsec[0] > 0)) S2.est.Xsec[0] = 100; fixOldXsec(S2.est); fixXpin(S2.est); }   // 此處 isNum 尚未定義，勿使用
+  } else if (S2.src === 'self') { S2.geoMode = 'est'; if (S2.est && Array.isArray(S2.est.Xsec) && !(S2.est.Xsec[0] > 0)) S2.est.Xsec[0] = 100; fixOldXsec(S2.est); fixBadXsec(S2.est); fixXpin(S2.est); if (S2.est && S2.booms) { const mx = Math.max(1, S2.booms.length - 1); if (!(S2.est.m >= 1)) S2.est.m = 1; if (S2.est.m > mx) S2.est.m = mx; } }   // 此處 isNum 尚未定義，勿使用
   S2.booms.forEach(bm => { if (bm.sec.fold === undefined) bm.sec.fold = bm.sec.dtL > 0 || bm.sec.dbL > 0; });
   fillGeo(S2);
   S2.ui = { det: (o.ui && o.ui.det) || { s: 0, r: 0, k: 0 } };
@@ -666,7 +682,7 @@ function syncSecFromHub() {
     b.sec.fold = !!x.fold;
   });
   const changed = JSON.stringify([S.shape, S.booms.map(b => b.sec)]) !== before;
-  if (changed) save();
+  if (changed) { applySecWeights(); save(); }
   return changed;
 }
 function NOCHART() { if (!window.CASE_ID || S.src !== 'self') return false; const c = hubCase(); return !!c && c.hasChart === false; }
@@ -721,8 +737,9 @@ function setN(n) {
     S.stages.forEach(st => st.geo.push(blankGeo()));
     const minLen = S.stages.length ? Math.min(...S.stages.map(s => s.len)) : 5;
     S.stages.push({ len: +(Math.max(minLen - 2, 1)).toFixed(2), rows: [[1000, 3, 60]], geo: S.booms.map(() => blankGeo()) });
-    const E = S.est, lx = E.X.length ? E.X[E.X.length - 1] : 0;
-    E.Xsec.push(lx - STOP_PLATE); E.X.push(lx + 240); E.Xpin += 240;
+    // 新增一節：頭端位置 = 前一節 + 240 cm；前一節位置未知（空白範本）時留空，待 S1-3 帶入或使用者輸入（勿以 null 參與運算）
+    const E = S.est, lx = E.X.length ? E.X[E.X.length - 1] : null, ok = Number.isFinite(lx);
+    E.Xsec.push(ok ? lx - STOP_PLATE : null); E.X.push(ok ? lx + 240 : null); if (Number.isFinite(E.Xpin) && ok) E.Xpin += 240;
     E.items.push({ name: `${boomName(k)} 重量`, G: 0, kind: 'boom', boom: k + 1, cyl: 1, X: null });
   }
   while (S.booms.length > n) {
@@ -734,7 +751,7 @@ function setN(n) {
     const E = S.est;
     E.Xpin -= E.X[k] - (E.X[k - 1] || 0); E.X.pop(); E.Xsec.pop();
     E.items = E.items.filter(it => !(it.kind === 'boom' && Number(it.boom) === k + 1));
-    if (E.m > n) E.m = n;
+    if (E.m > maxCyl(n)) E.m = maxCyl(n);
   }
   S.ui.det = { s: 0, r: 0, k: 0 };
 }
@@ -1025,8 +1042,10 @@ function geoOemInputs() {
 function geoEstInputs() {
   const E = S.est, N = S.booms.length;
   let h = `<div class="card"><h3 style="margin-top:0">伸縮機構</h3><div class="grid">
-    ${fld('伸縮油壓缸數量 m', 'est.m', '支', 'min="1" step="1"')}
+    ${fld(`伸縮油壓缸數量 m（1～${maxCyl()} 支）`, 'est.m', '支', `min="1" max="${maxCyl()}" step="1"`)}
+    <div class="f"><button class="sm" data-act="cylApply">🔄 依油壓缸數量重新計算</button></div>
   </div>
+  <p class="note">修改油壓缸數量後請按「依油壓缸數量重新計算」：重新建立集中重量表之油壓缸項目（G）與伸縮方式，依斷面重算伸臂／油壓缸重量${window.CASE_ID ? '，並回寫主控台 S1-3「油壓缸支數」' : ''}。</p>
   <p class="note">第 2 ~ m 節依序由油壓缸 1 ~ m−1 伸出；最後一支油壓缸 m 以鋼索帶動滑輪，使第 m+1 ~ ${N} 節同步伸縮（伸出比例 = (d − m)/(n − m)）。目前：${S.booms.map((_, k) => k === 0 ? '' : `${boomName(k)} ${k + 1 <= E.m ? '單獨' : '同步'}`).filter(Boolean).join('、')}</p></div>
   <div class="card"><h3 style="margin-top:0">全伸時各部位置（自旋轉中心起算，cm）</h3><div class="tbl"><table>
   <tr><th>項目</th>${S.booms.map((_, k) => `<th>${boomName(k)} / ${secName(k)}</th>`).join('')}</tr>
@@ -1038,6 +1057,10 @@ function geoEstInputs() {
   <p class="note">斷面 ${secName(0)} 固定於第 1 節；斷面 ${secName(1)} 起位於前一節伸臂頭端內側，隨前一節一起移動；預設 x<sub>斷面</sub> = X<sub>k−1</sub> − 擋板數 × ${STOP_PLATE} cm（第 k 節之擋板數 = 總節數 − k + 1，例 5 節之 ${secName(1)} 扣 4 片）。滑輪銷隨最末節移動。各段之位置 = 全伸位置 − 該節縮回量。</p></div>
   <div class="card"><h3 style="margin-top:0">集中重量 Gi 與重心位置取法</h3><div class="tbl"><table>
   <tr><th>代號</th><th>名稱</th><th>重量 (kgf)</th><th>種類</th><th>對應</th><th>全伸時位置 x（附掛物）</th><th></th></tr>`;
+  { const r = boom1Ref();
+    h += `<tr style="background:#f4f6f9;color:var(--muted)"><td style="text-align:center">參考</td><td>${boomName(0)} 重量</td>
+      <td class="n">${isNum(r.G) ? f(r.G, 0) : '—'}</td><td>伸臂自重</td><td>${boomName(0)}</td><td>x = ${isNum(r.x) ? f(r.x, 1) : '—'}（外露段型心）</td><td></td></tr>
+      <tr style="background:#f4f6f9"><td></td><td colspan="6" class="note">${REF_NOTE}。</td></tr>`; }
   E.items.forEach((it, i) => {
     const sel = (opts, path, val) => `<select data-k="${path}" data-t="seln">${opts.map(([v, t]) => `<option value="${v}" ${Number(val) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const boomOpts = S.booms.map((_, k) => [k + 1, boomName(k)]);
@@ -1053,7 +1076,8 @@ function geoEstInputs() {
       <td>${it.kind === 'att' ? ni(`est.items.${i}.X`) : '<span class="note">自動</span>'}</td>
       <td><button class="sm del" data-act="estDel" data-i="${i}">✕</button></td></tr>`;
   });
-  h += `</table></div><button class="sm" data-act="estAdd" style="margin-top:6px">＋ 新增重量項目</button>
+  h += `</table></div><button class="sm" data-act="estAdd" style="margin-top:6px">＋ 新增重量項目</button> <button class="sm" data-act="estSecW" style="margin-top:6px">🔄 依斷面重新計算重量</button>
+  <p class="note">伸臂、伸縮油壓缸重量依各節斷面單位重量自動計算：伸臂(k) = (L<sub>k</sub> − L<sub>k−1</sub>) × w<sub>k</sub> × 1.2，油壓缸合計約佔 8%；修改斷面尺寸、伸臂長度或油壓缸數量時自動更新（手動修改之重量會被覆蓋），附掛物不受影響。</p>
   <p class="note"><b>重心位置取法</b>（同「安定度計算」附件1）：<br>
   ・伸臂自重：外露段之型心 x = X頭端 − 外露長/2，即 (L<sub>k</sub> − L<sub>k−1</sub>)/2 + L<sub>k−1</sub>（隱藏於前一節內之長度無法量測，故取外露型心）。<br>
   ・伸縮油壓缸 c：x = [(第 c 節頭端 − 第 c 節外露長) + 第 c+1 節頭端] / 2；油壓缸 1 於第 2 節全伸時約為 L₂/2。<br>
@@ -1376,8 +1400,10 @@ function buildPrint() {
   const items = C.eff.items;
   o += `<div class="sheet">${ph('4. 重量與重心位置')}<h2>4. 重量與重心位置</h2>
     <h3>各部重量</h3><table><thead><tr><th>代號</th><th>名稱</th><th>重量 (kgf)</th>${C.eff.mode === 'est' ? '<th>重心位置取法</th>' : ''}</tr></thead><tbody>
+    ${C.eff.mode === 'est' && S.src === 'self' ? (() => { const r = boom1Ref(); return `<tr><td>參考</td><td>${boomName(0)} 重量</td><td class="n">${isNum(r.G) ? f(r.G, 0) : '—'}</td><td>外露段型心 x = ${isNum(r.x) ? f(r.x, 1) : '—'} cm（不參與計算）</td></tr>`; })() : ''}
     ${items.map((it, i) => `<tr><td>G${i + 1}</td><td>${esc(it.name)}</td><td class="n">${f(it.G, 0)}</td>${C.eff.mode === 'est' ? `<td>${it.kind === 'boom' ? '外露段型心' : it.kind === 'cyl' ? `油壓缸 ${it.cyl}：(第${it.cyl}節頭端 − 外露長 + 第${it.cyl + 1}節頭端)/2` : `附掛物，全伸位置 ${f(it.X, 1)} cm`}</td>` : ''}</tr>`).join('')}
     </tbody></table>
+    ${C.eff.mode === 'est' && S.src === 'self' ? `<p class="note">註：${REF_NOTE}。</p>` : ''}
     <table><thead><tr><th>伸臂</th>${S.booms.map((_, k) => `<th>${boomName(k)}</th>`).join('')}</tr></thead><tbody>
     <tr><td>單位長重量 w (kgf/cm)</td>${C.geo.map((g, k) => `<td class="n">${f(wOf(k, g), 3)}</td>`).join('')}</tr></tbody></table>`;
   if (C.eff.mode === 'est') {
@@ -1521,6 +1547,7 @@ function applyHubX(E, X) {
   for (let k = 1; k < n; k++) if (isNum(oldX[k - 1]) && isNum(E.Xsec[k]) && Math.abs(E.Xsec[k] - xsecDefault(oldX, k, n)) < 0.05) E.Xsec[k] = null;
   E.X = X.slice(); E.Xsec.length = n;
   for (let k = 0; k < n; k++) if (!isNum(E.Xsec[k])) E.Xsec[k] = xsecDefault(E.X, k, n);
+  fixBadXsec(E);
   fixXpin(E);
 }
 
@@ -1531,6 +1558,22 @@ function dbAllowed(id) {
   if (!window.CASE_ID) return true;
   const c = hubCase(); if (!c || !c.crane) return false;
   return [c.crane.dbModel, c.crane.model].map(normModel).includes(normModel(id));
+}
+function selfBlankLabel() {
+  const c = window.CASE_ID ? hubCase() : null;
+  const n = c && c.boom ? (c.boom.stages_m || []).filter(x => parseFloat(x) > 0).length : 0;
+  return n ? `空白（依 S1：${n} 節）` : '空白（5 節）';
+}
+/* STEP 1 第一張卡片：目前資料（已有輸入時顯示，提醒使用者直接繼續編輯，避免重新選擇而覆蓋） */
+function curDataCard() {
+  if (!S.src) return '';
+  const kind = S.src === 'oemdoc' ? '已有原廠計算' : isDb() ? '資料庫原廠資料' : '自行計算';
+  const lens = S.src === 'oemdoc' ? [] : (S.stages || []).map(st => Number(st.len)).filter(x => x > 0).sort((a, b) => a - b);
+  return `<div class="card" style="border:2px solid var(--accent);background:var(--accent-bg)"><h3>📂 目前資料</h3>
+      <div><span class="tag" style="background:#fff">${kind}</span>${S.project.model ? `<span class="tag" style="background:#fff">${esc(S.project.model)}</span>` : ''}</div>
+      <div class="spec">${lens.length ? `伸臂 ${S.booms.length} 節：${lens.map(x => f(x, 2)).join('、')} m${S.est && S.geoMode === 'est' ? `；伸縮油壓缸 ${S.est.m} 支` : ''}` : S.src === 'oemdoc' ? '伸臂強度依原廠計算書，本系統不另行計算。' : ''}</div>
+      <div class="note">已有輸入資料，請按下方按鈕繼續編輯。選擇右側其他方式將<b>覆蓋</b>目前輸入（可先「儲存資料檔」）。</div>
+      <button class="pri" data-act="resume">繼續目前資料 →</button></div>`;
 }
 function renderStep1() {
   const card = (id) => {
@@ -1549,10 +1592,11 @@ function renderStep1() {
   };
   $('#step1').innerHTML = `<h2>STEP 1　選擇機具</h2>
   <div class="pick">
-    <div class="card" style="border-color:var(--accent)"><h3>自行計算</h3>
+    ${curDataCard()}
+    <div class="card"${S.src ? '' : ' style="border-color:var(--accent)"'}><h3>自行計算</h3>
       <div><span class="tag">自行輸入</span></div>
       <div class="spec">重心位置依各伸臂長度自動推算（以旋轉中心為基準點之各部位置 × 伸出比例）；斷面尺寸、重量、荷重表等其他數值由使用者填寫。</div>
-      <div class="f"><label>起始資料</label><select id="selfTpl"><option value="">空白（5 節）</option>${Object.keys(MACHINES).map(id => `<option value="${id}">以 ${MACHINES[id].model} 數據為範本</option>`).join('')}</select></div>
+      <div class="f"><label>起始資料</label><select id="selfTpl"><option value="">${selfBlankLabel()}</option>${Object.keys(MACHINES).map(id => `<option value="${id}">以 ${MACHINES[id].model} 數據為範本</option>`).join('')}</select></div>
       <button class="pri" data-act="self">開始自行計算 →</button></div>
     <div class="card"><h3>已有原廠計算</h3>
       <div><span class="tag">原廠伸臂強度計算書</span></div>
@@ -1560,8 +1604,7 @@ function renderStep1() {
       <div class="note">安定度計算所需之伸臂各節重量、油壓缸重量，仍須於本頁輸入。</div>
       <button class="pri" data-act="oemdoc">選用：已有原廠計算 →</button></div>
     ${Object.keys(MACHINES).map(card).join('')}
-  </div>
-  ${S.src ? `<div class="card" style="margin-top:14px"><b>目前資料：</b>${S.src === 'oemdoc' ? '已有原廠計算' : isDb() ? '資料庫 ' + esc(S.project.model) : '自行計算 ' + esc(S.project.model || '')}　<button data-act="resume">繼續目前資料 →</button> <span class="note">重新選擇將覆蓋目前輸入（可先「儲存資料檔」）。</span></div>` : ''}`;
+  </div>`;
 }
 /* 已有原廠計算：不計算伸臂強度（強度上限不限制），重量由主控台 S3 輸入 */
 function startOemDoc() {
@@ -1608,8 +1651,12 @@ let tmr = null;
 function onEdit(el) {
   const k = el.dataset.k;
   setPath(k, readInput(el));
+  if (k === 'est.m' && S.est) { const v = clampM(S.est.m); if (v !== S.est.m) { S.est.m = v; el.value = v; } }   // 先限制數量，再重建重量項目
+  // 斷面、伸臂長度、油壓缸數量變更：自行計算之 Gi 依斷面重算
+  const reW = /^(booms\.\d+\.sec\.|stages\.\d+\.len$|est\.m$)/.test(k) && applySecWeights();
   save();
-  if (el.dataset.struct || k === 'est.m') { if (k === 'est.m') S.est.m = Math.max(1, Math.min(S.booms.length, Math.round(S.est.m || 1))); renderAll(); return; }
+  if (reW && /^booms\./.test(k) && !el.dataset.struct) { clearTimeout(tmr); tmr = setTimeout(() => { renderGeo(); updateComputed(); }, 300); return; }
+  if (el.dataset.struct || k === 'est.m') { renderAll(); return; }
   clearTimeout(tmr);
   tmr = setTimeout(() => {
     if (/^stages\.\d+\.len$/.test(k)) { renderChart(); renderGeo(); renderDetailShell(); }
@@ -1634,7 +1681,9 @@ document.addEventListener('click', e => {
   const act = b.dataset.act, s = +b.dataset.s, r = +b.dataset.r, i = +b.dataset.i;
   switch (act) {
     case 'pick': if (S.src && !confirm(`選用 ${b.dataset.v} 原廠資料？目前輸入將被覆蓋。`)) return; pickMachine(b.dataset.v); window.scrollTo(0, 0); break;
-    case 'self': if (S.src && !confirm('開始自行計算？目前輸入將被覆蓋。')) return; startSelf($('#selfTpl').value); if (window.CASE_ID) loadChartFromHub(true); window.scrollTo(0, 0); break;
+    case 'self': if (S.src && !confirm('開始自行計算？目前輸入將被覆蓋。')) return; startSelf($('#selfTpl').value); if (window.CASE_ID) selfFromHub(); window.scrollTo(0, 0); break;
+    case 'cylApply': cylApply(); break;
+    case 'estSecW': if (!secWeights()) return alert('各節伸臂斷面尺寸或伸臂長度尚未完成，無法依斷面計算重量。'); applySecWeights(); break;
     case 'resume': S.step = 2; break;
     case 'fromHub': loadChartFromHub(); break;
     case 'toStep1': S.step = 1; window.scrollTo(0, 0); break;
@@ -1647,7 +1696,7 @@ document.addEventListener('click', e => {
     case 'itemDel': if (!confirm(`刪除 G${i + 1}「${S.items[i].name}」及其所有 ℓ 值？`)) return; delItem(i); break;
     case 'estAdd': S.est.items.push({ name: '附掛物', G: 0, kind: 'att', boom: 0, cyl: 1, X: 0 }); break;
     case 'estDel': if (!confirm(`刪除 G${i + 1}「${S.est.items[i].name}」？`)) return; S.est.items.splice(i, 1); break;
-    case 'shape': S.shape = b.dataset.v; break;
+    case 'shape': S.shape = b.dataset.v; applySecWeights(); break;
     case 'omAdd': S.design.omegaTable.push([null, null]); break;
     case 'omDel': S.design.omegaTable.splice(i, 1); break;
     case 'omReset': S.design.omegaTable = defaultOmegaTable(); break;
@@ -1711,7 +1760,7 @@ function seedSelf(sd) {
   if (sd.X && sd.X.length === n) {
     E.X = sd.X.slice(); E.Xsec = sd.X.map((_, k) => xsecDefault(sd.X, k, n)); E.Xpin = sd.X[n - 1];
   }
-  E.m = Math.max(1, Math.min(n, sd.m || 2));
+  E.m = clampM(sd.m || 2, n);
   E.items = [
     ...Array.from({ length: n - 1 }, (_, k) => ({ name: `伸臂(${k + 2}) 重量`, G: isNum(sd.segW && sd.segW[k + 1]) ? sd.segW[k + 1] : null, kind: 'boom', boom: k + 2, cyl: 1, X: null })),
     ...Array.from({ length: E.m }, (_, c) => ({ name: `伸縮油壓缸 ${c + 1}`, G: isNum(sd.cylW && sd.cylW[c]) ? sd.cylW[c] : null, kind: 'cyl', boom: 0, cyl: c + 1, X: null }))
@@ -1726,10 +1775,16 @@ function mergeSelf(sd) {
   sd.stages.forEach((st, s) => { S.stages[s].len = st.len; S.stages[s].rows = st.rows.length ? st.rows.map(r => [r[0], r[1], null]) : [[null, null, null]]; });
   S.design.thetaFromR = true;
   const E = S.est;
-  E.m = Math.max(1, Math.min(n, sd.m || E.m || 2));
+  E.m = clampM(sd.m || E.m || 2, n);
   // 位置：伸臂頭端 X 一律依 S1-3 伸臂長度更新；斷面位置若仍為舊預設值則隨之重算，自行輸入者保留
   if (sd.X && sd.X.length === n) applyHubX(E, sd.X);
-  // 重量：一律以 S2-5 為準（原廠／實測值或推估值皆覆寫；本函式只在使用者按「依 S1／S2 重新帶入」時執行）
+  // 重量：一律以 S2-5 為準（原廠／實測值或推估值皆覆寫）
+  mergeWeights(sd);
+  S.ui.det = { s: 0, r: 0, k: 0 };
+}
+/* 各部重量 Gi 依 S2-5 帶入：伸臂(2~n)、伸縮油壓缸 1~m 之重量覆寫，附掛物保留；缺少的項目自動補上 */
+function mergeWeights(sd) {
+  const E = S.est, n = S.booms.length;
   const putG = (it, v) => { if (isNum(v)) it.G = v; };
   const others = E.items.filter(it => it.kind === 'att');
   const booms = Array.from({ length: n - 1 }, (_, k) => E.items.find(it => it.kind === 'boom' && Number(it.boom) === k + 2) || { name: `伸臂(${k + 2}) 重量`, G: null, kind: 'boom', boom: k + 2, cyl: 1, X: null });
@@ -1737,7 +1792,69 @@ function mergeSelf(sd) {
   const cyls = Array.from({ length: E.m }, (_, c) => E.items.find(it => it.kind === 'cyl' && Number(it.cyl) === c + 1) || { name: `伸縮油壓缸 ${c + 1}`, G: null, kind: 'cyl', boom: 0, cyl: c + 1, X: null });
   cyls.forEach((it, c) => putG(it, sd.cylW && sd.cylW[c]));
   E.items = [...booms, ...cyls, ...others];
-  S.ui.det = { s: 0, r: 0, k: 0 };
+}
+/* 主控台最新 S1／S2 資料（每次開啟 S3 更新）；舊版主控台無此鍵時退回起始資料 */
+function latestSeed() {
+  for (const k of ['boomStrength_s2', 'boomStrength_seed']) { try { const sd = JSON.parse(localStorage.getItem(k)); if (sd) return sd; } catch (e) {} }
+  return null;
+}
+/* 開始自行計算：立即帶入 S1-3 伸臂長度／荷重點與 S2-5 重量（不必離開再進入） */
+function selfFromHub() {
+  const sd = latestSeed();
+  if (!sd || !sd.stages || !sd.stages.length) { loadChartFromHub(true); syncSecFromHub(); applySecWeights(); return; }
+  mergeSelf(sd);
+  if (sd.w) S.booms.forEach((b, k) => { if (isNum(sd.w[k])) b.w = sd.w[k]; });
+  if (sd.title) S.project.title = sd.title;
+  if (sd.model && !S.project.model) S.project.model = sd.model;
+  syncSecFromHub(); applySecWeights();
+  try { const s0 = JSON.parse(localStorage.getItem('boomStrength_seed')); if (s0 && s0.id) S.seedId = s0.id; } catch (e) {}   // 已帶入，重新載入時不再重複套用
+}
+/* 自行計算：各部重量 Gi 依斷面單位重量計算（同主控台 S2-5，不採經驗公式）
+   伸臂(k) = (L_k − L_{k−1}) × w_k × 1.2（L 為伸出至第 k 節之伸臂長度，1.2 計入內折、滑塊、端板等附屬件）；
+   油壓缸合計約佔總重 8%，依支數遞減分配。任一節斷面未完成即回傳 null */
+const SEG_FACTOR = 1.2;
+function secWeights() {
+  const n = S.booms.length, m = Math.max(0, S.est ? S.est.m : 0);
+  const w = S.booms.map((b, k) => wOf(k, secGeom(S.shape, b.sec)));
+  if (!w.every(x => isNum(x) && x > 0)) return null;
+  const lens = S.stages.map(st => Number(st.len)).filter(x => x > 0).sort((a, b) => a - b);
+  if (lens.length !== n) return null;
+  const segW = lens.map((L, k) => Math.round(Math.max(0, (L - (k ? lens[k - 1] : 0)) * 100) * w[k] * SEG_FACTOR));
+  const segShare = m ? 0.92 : 1, Wr = segW.reduce((a, b) => a + b, 0) / segShare;
+  const cw = Array.from({ length: m }, (_, i) => Math.max(1 - 0.2 * i, 0.3)), cs = cw.reduce((a, b) => a + b, 0) || 1;
+  return { segW, cylW: cw.map(x => Math.round(Wr * (1 - segShare) * x / cs)) };
+}
+/* 油壓缸數量變更：重建油壓缸 Gi 項目（多的刪除、少的補上），重量依斷面重算（斷面未完成時保留既有值），並回寫主控台 S1-3 油壓缸支數 */
+function cylApply() {
+  const E = S.est; if (!E) return;
+  E.m = clampM(E.m);
+  mergeWeights(secWeights() || { segW: [], cylW: [] });
+  try { if (window.CASE_ID && window.parent !== window) window.parent.postMessage({ type: 'boom-numCyl', caseId: window.CASE_ID, m: E.m }, '*'); } catch (e) {}
+}
+/* 伸臂(1) 重量（參考，不參與計算）：(L₁) × w₁ × 1.2，重心取外露段型心（全伸時 X₁/2） */
+const REF_NOTE = '參考值，不參與計算：伸臂(1) 屬斷面 A-A，A-A 以均布自重 ½·w·ℓ₀² 計入其在斷面外側部分；外側其他節以 Gi 計。若再以集中重量計入將重複計算';
+function boom1Ref() {
+  const w = S.booms.length ? wOf(0, secGeom(S.shape, S.booms[0].sec)) : NaN;
+  const L1 = Math.min(...S.stages.map(st => Number(st.len)).filter(x => x > 0));
+  const X0 = S.est && Array.isArray(S.est.X) ? Number(S.est.X[0]) : NaN;
+  return { G: isNum(w) && w > 0 && isFinite(L1) ? Math.round(L1 * 100 * w * SEG_FACTOR) : NaN, x: isNum(X0) ? X0 / 2 : NaN };
+}
+/* 以斷面重算 Gi（伸臂、油壓缸；附掛物保留）；僅自行計算模式 */
+function applySecWeights() {
+  if (S.src !== 'self' || S.geoMode !== 'est' || !S.est) return false;
+  const sw = secWeights(); if (!sw) return false;
+  const before = JSON.stringify(S.est.items);
+  mergeWeights(sw);
+  return JSON.stringify(S.est.items) !== before;
+}
+/* 主控台 S2-5 選「已有原廠伸臂強度計算書」時只寫入 { src: 'oemdoc' }：於此建立完整資料（供申請文件套印封面） */
+function oemFromHub() {
+  let raw = null; try { raw = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+  if (!raw || raw.src !== 'oemdoc' || raw.booms) return;
+  const rOff = raw.design && raw.design.rOff;
+  startOemDoc();
+  if (rOff > 0) S.design.rOff = rOff;
+  save();
 }
 function applySeed() {
   if (!window.CASE_ID) return;
@@ -1748,14 +1865,18 @@ function applySeed() {
   else if (sd.stages && sd.stages.length && S.src === 'self') mergeSelf(sd);
   else if (sd.stages && sd.stages.length) seedSelf(sd);
   else startSelf('');
+  if (S.src === 'self') { syncSecFromHub(); applySecWeights(); }   // 重量一律依斷面單位重量
   S.seedId = sd.id;
   if (sd.title) S.project.title = sd.title;
   if (sd.model && !isDb()) S.project.model = sd.model;
   save();
 }
+oemFromHub();
 applySeed();
-if (EMBED && S.src !== 'oemdoc') S.step = 1;   // 主控台 S3：一律從 STEP 1（選擇機具）開始
+if (EMBED && S.src !== 'oemdoc') S.step = S.src ? 2 : 1;   // 主控台 S3：已有資料直接「繼續目前資料」（連續編輯），尚未選擇才停在 STEP 1
 syncSecFromHub();
+// 自行計算：伸臂／油壓缸重量尚有空白時，依斷面單位重量補上（已有數值者保留，可按「依斷面重新計算重量」更新）
+if (S.src === 'self' && S.est && S.est.items.some(it => it.kind !== 'att' && !isNum(it.G)) && applySecWeights()) save();
 const hm = location.hash.match(/^#(URA506WY)/);   // 例：#URA506WY 直接開啟該機具（供外部系統連結）
 if (hm) pickMachine(hm[1]);
 renderAll();

@@ -41,32 +41,20 @@ const Calc = (() => {
     return { numSeg, numCyl, calcLen, Wr, d_of, equiv };
   }
 
-  /* ---------- 伸臂重量推估（無原廠資料時） ----------
-   * 有各節斷面（unitW：單位長重量 kg/cm = A × 7.85×10⁻³）：
+  /* ---------- 伸臂重量（無原廠資料時，依斷面單位重量計算；不再採經驗公式） ----------
+   * 各節斷面（unitW：單位長重量 kg/cm = A × 7.85×10⁻³）：
    *   第 i 節重量 = (L_i − L_{i−1}) × w_i × 1.2（1.2 計入內折、滑塊、端板等附屬件）
-   * 無斷面時採經驗式：
-   *   Wr ≈ 23 × √(原吊升荷重 t) × 全伸長度 m（例：2.95t、12.5m → 約 494 kg）
-   *   各節重量 ∝ 節長 × 0.85^(節次)
-   * 油壓缸均約佔 8%。 */
+   * 油壓缸約佔 8%。斷面未完成時回傳空值（bySec = false），計算時列為缺少資料。 */
   const SEG_FACTOR = 1.2;
   function estimateBoom(stagesCm, origCapT, numCyl, unitW) {
     const n = stagesCm.length; if (!n) return { segW: [], cylW: [], Wr: 0, bySec: false };
-    const nc = Math.max(0, Math.min(isFinite(numCyl) ? numCyl : Math.floor(n / 2), n));
+    const nc = Math.max(0, Math.min(isFinite(numCyl) ? numCyl : Math.floor(n / 2), Math.max(1, n - 1)));   // 油壓缸最多 = 伸臂節數 − 1
     const calcLen = stagesCm.map((v, i) => i === 0 ? v : v - stagesCm[i - 1]);
     const segShare = nc ? 0.92 : 1;
     const bySec = !!(unitW && unitW.length >= n && unitW.slice(0, n).every(w => isFinite(w) && w > 0));
-    let segW, Wr;
-    if (bySec) {
-      segW = calcLen.map((l, i) => Math.round(Math.max(l, 0) * unitW[i] * SEG_FACTOR));
-      Wr = segW.reduce((a, b) => a + b, 0) / segShare;
-    } else {
-      const Lmax = stagesCm[n - 1] / 100;
-      const cap = isFinite(origCapT) && origCapT > 0 ? origCapT : 2.9;
-      Wr = 23 * Math.sqrt(cap) * Lmax;
-      const raw = calcLen.map((l, i) => Math.max(l, 1) * Math.pow(0.85, i));
-      const rs = raw.reduce((a, b) => a + b, 0);
-      segW = raw.map(r => Math.round(Wr * segShare * r / rs));
-    }
+    if (!bySec) return { segW: [], cylW: [], Wr: 0, numCyl: nc, bySec: false };
+    const segW = calcLen.map((l, i) => Math.round(Math.max(l, 0) * unitW[i] * SEG_FACTOR));
+    const Wr = segW.reduce((a, b) => a + b, 0) / segShare;
     const cw = Array.from({ length: nc }, (_, i) => 1 - 0.2 * i).map(x => Math.max(x, 0.3));
     const cs = cw.reduce((a, b) => a + b, 0) || 1;
     const cylW = cw.map(x => Math.round(Wr * (1 - segShare) * x / cs));
@@ -74,6 +62,8 @@ const Calc = (() => {
   }
   /* 各節斷面單位長重量（kg/cm）來源：由主控台注入（S1-3／S3 斷面 × 鋼材比重） */
   let unitWOf = () => null;
+  /* 重量是否採輸入值（原廠資料）：由主控台注入（只有 S3 選「已有原廠計算」或資料庫原廠機型為 true） */
+  let manualOf = (c) => c.boom.weightMode === 'manual';
 
   /* ---------- 單點安定度上限 ---------- */
   function stabLimit(P, B, Lcm, rcm) {
@@ -126,15 +116,22 @@ const Calc = (() => {
   /* ---------- 安定度參數之預設／推估值（使用者未填時採用，並標示來源） ---------- */
   const STAB_LABEL = { Wb: '起重機總重量 Wb', Wf: '腳架、立柱重量 Wf', Wh: '吊具組重量 Wh', thetaM: '伸臂最大起伏角 θm', B1: '前輪距 B1', B2: '後輪距 B2',
     S: '前輪中心至旋轉中心距離 S', h1: '車台重心高度 h1', h2: '腳架、立柱重心高度 h2', h3: '吊具組重心高度 h3', h4: '伸臂重心高度 h4' };
+  /* 腳架、立柱（含旋轉座）重量 Wf 推估：目前僅有一筆實例（古河 UNIC UR-V506，安定度計算書參考數據）
+     Wf 1187 kg、伸臂＋油壓缸總重 Wr 999 kg（874 + 125）、最大額定荷重 3030 kg。
+     依原吊升荷重比例推估（Wf ≈ 0.39 × 吊升荷重 kg）；未填吊升荷重時改依伸臂總重比例（Wf ≈ 1.19 × Wr）。日後有更多機型資料再修正 */
+  const WF_REF = { model: 'UNIC UR-V506', Wf: 1187, Wr: 999, capKg: 3030 };
   function defaults(c) {
     const d = {};
     const r1 = (x) => Math.round(x * 10) / 10;
     const ew = num(c.vehicle.empty_weight_kg); if (ew > 0) d.Wb = { v: ew, src: 'S2-2 車籍資料空重', kind: '帶入' };
     const lengths = (c.boom.stages_m || []).map(num).filter(x => x > 0).map(m => Math.round(m * 10000) / 100);
-    if (lengths.length) {
-      const bw = boomWeights(c, lengths);
+    // 依原吊升荷重比例（主）；未填吊升荷重時改依伸臂總重比例
+    const ck = origCapacityKg(c);
+    if (ck > 0) d.Wf = { v: Math.round(ck * WF_REF.Wf / WF_REF.capKg / 10) * 10, src: `依 ${WF_REF.model} 實例比例：原吊升荷重 ${ck} kg × ${WF_REF.Wf}/${WF_REF.capKg}（四捨五入至 10 kg）`, kind: '推估' };
+    else if (lengths.length) {
+      const bw = boomWeights(c, lengths) || { segW: [], cylW: [] };
       const tot = bw.segW.reduce((a, b) => a + b, 0) + bw.cylW.reduce((a, b) => a + b, 0);
-      if (tot > 0) d.Wf = { v: Math.round(tot), src: '等於伸臂總重', kind: '推估' };
+      if (tot > 0) d.Wf = { v: Math.round(tot * WF_REF.Wf / WF_REF.Wr / 10) * 10, src: `依 ${WF_REF.model} 實例比例：伸臂總重 ${Math.round(tot)} kg × ${WF_REF.Wf}/${WF_REF.Wr}（四捨五入至 10 kg）`, kind: '推估' };
     }
     const capKg = origCapacityKg(c);
     if (capKg > 0) d.Wh = { v: Math.max(10, Math.round(capKg * 0.01 / 10) * 10), src: '原吊升荷重 ' + capKg + ' kg 之 1%（四捨五入至 10 kg）', kind: '推估' };
@@ -183,13 +180,14 @@ const Calc = (() => {
   function boomWeights(c, lengths) {
     const origCap = num(c.crane.orig_capacity_t);
     const nc = num(c.boom.numCyl);
-    if (c.boom.weightMode === 'manual') {
+    if (manualOf(c)) {
       const segW = lengths.map((_, i) => num((c.boom.segW || [])[i]) || 0);
       const cylW = (c.boom.cylW || []).map(num).filter(x => isFinite(x) && x > 0);
       return { segW, cylW, est: false };
     }
     const capUsed = origCapacityKg(c) / 1000;
     const e = estimateBoom(lengths, capUsed, nc, unitWOf(c));
+    if (!e.bySec) return null;   // 斷面尺寸未完成：無法計算伸臂重量
     return { segW: e.segW, cylW: e.cylW, est: true, numCyl: e.numCyl, capUsed, bySec: e.bySec };
   }
 
@@ -218,6 +216,7 @@ const Calc = (() => {
     const strAt = SL ? (SL.none ? () => Infinity : strengthLookup(SL, stagesM, miss)) : null;
     if (miss.length) return { ok: false, miss, warn };
     const bw = boomWeights(c, lengths);
+    if (!bw) return { ok: false, miss: ['伸臂重量：伸臂各節斷面尺寸尚未完成（' + (c.hasChart === false ? 'S1-3' : 'S3 伸臂強度計算') + '），無法依斷面單位重量計算伸臂重量'], warn };
     const origCapKg = num(c.crane.orig_capacity_t) * 1000;
     const hasChart = c.hasChart && c.origChart && c.origChart.booms && c.origChart.booms.length;
 
@@ -349,5 +348,5 @@ const Calc = (() => {
     };
   }
 
-  return { compute, setStrength: (fn) => { strengthOf = fn; }, setUnitW: (fn) => { unitWOf = fn; }, defaults, effective, origCapacityKg, STAB_LABEL, estimateBoom, boomEngine, parseCell, num };
+  return { compute, setStrength: (fn) => { strengthOf = fn; }, setUnitW: (fn) => { unitWOf = fn; }, setManual: (fn) => { manualOf = fn; }, defaults, effective, origCapacityKg, STAB_LABEL, estimateBoom, boomEngine, parseCell, num };
 })();

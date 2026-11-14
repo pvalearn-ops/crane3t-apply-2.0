@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261113b';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261114k';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -74,6 +74,12 @@ function flush() {
 window.addEventListener('beforeunload', () => { if (saveTimer) flush(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) flush(); });
 window.addEventListener('message', (e) => {
+  // S3 伸臂強度子頁面按「依油壓缸數量重新計算」：回寫 S1-3 油壓缸支數
+  if (e.data && e.data.type === 'boom-numCyl' && cur && e.data.caseId === cur.id) {
+    const m = Math.round(N(e.data.m));
+    if (m > 0 && String(m) !== String(cur.boom.numCyl)) { cur.boom.numCyl = String(m); touch(); flush(); renderNav(); }
+    return;
+  }
   if (e.data && e.data.type === 'case-saved' && cur && e.data.caseId === cur.id) {
     $('#saveState').textContent = '✔ 子頁面已自動儲存 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false });
     if (String(e.data.key).startsWith('file:')) refreshFiles().then(renderNav);
@@ -350,6 +356,7 @@ function s2Missing(c) {
   [['front_track_cm', '前輪距'], ['rear_track_cm', '後輪距'], ['height_cm', '車高']].forEach(([k, l]) => { if (!(N(c.vehicle[k]) > 0)) m.push(l); });
   if (c.hasChart !== true && c.hasChart !== false) m.push('機型或荷重性能表來源');
   else (Calc.compute(c).miss || []).filter(x => !/^S3/.test(x)).forEach(x => m.push(x));
+  if (boomOemDoc(c) && !oemWeightsOk(c)) m.push('S2-5 伸臂各節重量（已有原廠計算：請依原廠計算書填入）');
   return Array.from(new Set(m));
 }
 function refreshS2Miss(pane) {
@@ -678,7 +685,7 @@ function s13Html() {
       <button class="btn btn-outline" id="stAdd">➕</button><button class="btn btn-danger-outline" id="stDel">➖</button></div>`}
     <div class="fgrid" style="margin-top:12px">
       ${F('crane.orig_capacity_t', '吊升荷重', { unit: '公噸', num: true, req: true, hint: '依銘牌或原廠荷重性能表之最大吊升荷重；新荷重表各值不超過此值，並用於推估伸臂重量' })}
-      ${F('boom.numCyl', '油壓缸支數（逐節伸出）', { num: true, ph: String(Math.floor(stages.length / 2)), hint: '依序伸出的節數；同步伸縮者不計。不確定可留空（預設 節數÷2）' })}
+      ${F('boom.numCyl', '油壓缸支數（逐節伸出）', { num: true, ph: String(Math.floor(stages.length / 2)), hint: `依序伸出的節數；同步伸縮者不計。最多 = 伸臂節數 − 1（${Math.max(1, stages.length - 1)} 支）；不確定可留空（預設 節數÷2）` })}
       ${cur.hasChart ? '' : F('stab.Wh', '吊具組（吊鉤）重量 Wh', { unit: 'kg', num: true, req: true, hint: '秤重或銘牌；荷重表數值含吊具重量' })}
     </div>
     ${cur.hasChart ? '' : secTableHtml(stages.length)}
@@ -732,7 +739,7 @@ function renderSecPreview(pane) {
   });
 }
 /* 各節伸臂單位長重量 w（kg/cm）= 斷面積 A × 7.85×10⁻³（同伸臂強度計算書）
-   斷面來源：無荷重表取 S1-3 斷面；有荷重表取 S3 自行輸入之斷面。任一節缺斷面即回傳 null（改用經驗式） */
+   斷面來源：無荷重表取 S1-3 斷面；有荷重表取 S3 自行輸入之斷面。任一節缺斷面即回傳 null（無法計算伸臂重量；不採經驗式） */
 function secUnitW(c) {
   if (!window.BoomGeo) return null;
   const n = (c.boom.stages_m || []).map(N).filter(x => x > 0).length;
@@ -903,7 +910,7 @@ function boomDbOf(c) { const M = BOOM_MACHINES(); for (const k of [c.crane.dbMod
 const boomLabel = (id) => { const M = BOOM_MACHINES()[id]; return M ? `${M.brand} ${M.model}（原廠計算書 ${M.doc}）` : id; };
 const HAS_LABEL = { chart: '荷重性能表', boom: '伸臂強度資料', wt: '伸臂與油壓缸重量', lw: '撐座全伸寬度', hook: '吊鉤重量', angle: '最大起伏角', cap: '吊升荷重' };
 const HAS_NEED = { chart: 'S1-3 荷重性能表（上傳＋AI 判讀或自行輸入）', boom: 'S3 伸臂斷面尺寸、板厚、各部重量與位置（依原廠伸臂強度計算書或實測）',
-  wt: 'S2-5 伸臂各節與伸縮油壓缸重量（原廠資料；未填時以經驗公式推估）',
+  wt: 'S2-5 伸臂各節與伸縮油壓缸重量（原廠資料；未填時依斷面單位重量計算）',
   lw: 'S2-6 外伸撐座全伸寬度 Lw（實測）', hook: 'S1-3／S2-6 吊具組（吊鉤）重量 Wh（秤重或銘牌）', angle: 'S2-6 伸臂最大起伏角 θm（型錄）', cap: 'S1-3 吊升荷重（銘牌）' };
 /* 由伸臂強度計算書之荷重點建立荷重性能表：每格取該半徑以外最近荷重點之值（保守），不在列上的點註記實際半徑 */
 function chartFromBoom(d) {
@@ -967,19 +974,19 @@ function catalogHtml() {
     <tbody>${rows}
     <tr class="sep"><td colspan="${T + 4}">資料庫沒有符合的型號時（最壞情況，需自行補齊的資料較多）</td></tr>
     ${fbRow('ai', '📷', '上傳原廠荷重性能表＋AI 判讀', '貼紙、說明書或型錄頁面；判讀結果於 S1-3 逐格核對', '除荷重性能表外，其餘資料皆需自行量測或輸入')}
-    ${fbRow('manual', '✍️', '自行輸入荷重性能表', '依原廠荷重性能表於 S1-3 逐格輸入', '除荷重性能表外，其餘資料皆需自行量測或輸入')}
-    ${fbRow('none', '❌', '沒有荷重性能表', '伸臂長度、原吊升荷重須實測／依銘牌；荷重表完全由伸臂強度與安定度計算', '全部資料皆需自行量測或輸入')}
+    ${fbRow('manual', '✍️', '自行輸入荷重性能表', '輸入荷重表', '全部資料皆需自行量測或輸入')}
+    ${fbRow('none', '❌', '沒有原廠荷重性能表', '型號、性能未知，由伸臂斷面強度及安定度計算反算出性能表', '全部資料皆需自行量測或輸入')}
     </tbody></table></div>`;
 }
 /* 目前資料之完整度（依案件實際內容判斷） */
 function curHas(c) {
-  return { chart: !!(c.hasChart && c.origChart.booms.length), boom: !!boomDbOf(c), wt: c.boom.weightMode === 'manual' && (c.boom.segW || []).some(x => N(x) > 0), lw: N(c.stab.Lw) > 0, hook: N(c.stab.Wh) > 0, angle: N(c.stab.thetaM) > 0, cap: N(c.crane.orig_capacity_t) > 0 };
+  return { chart: !!(c.hasChart && c.origChart.booms.length), boom: !!boomDbOf(c), wt: weightManual(c) && (c.boom.segW || []).some(x => N(x) > 0), lw: N(c.stab.Lw) > 0, hook: N(c.stab.Wh) > 0, angle: N(c.stab.thetaM) > 0, cap: N(c.crane.orig_capacity_t) > 0 };
 }
 function completenessHtml() {
   const sel = selectedModel(cur), fb = fallbackOf(cur);
   if (!sel && !fb) return '<div class="callout warn" style="margin-bottom:0">尚未選擇：請從上方列表選用機型，或選擇列表最下方的方式。</div>';
   const h = curHas(cur), keys = Object.keys(HAS_LABEL), n = keys.filter(k => h[k]).length;
-  const name = sel ? sel : { ai: '上傳荷重性能表＋AI 判讀', manual: '自行輸入荷重性能表', none: '沒有荷重性能表' }[fb];
+  const name = sel ? sel : { ai: '上傳荷重性能表＋AI 判讀', manual: '自行輸入荷重性能表', none: '沒有原廠荷重性能表' }[fb];
   const need = keys.filter(k => !h[k]).map(k => HAS_NEED[k]);
   return `<div class="callout ${need.length ? 'warn' : 'ok'}" style="margin-bottom:0">
     <b>目前選用：${esc(name)}　資料完整度 ${n}/${keys.length}</b>
@@ -1211,7 +1218,7 @@ function pStep2(pane) {
   const miss2 = s2Missing(cur);
   const stages = cur.boom.stages_m.length ? cur.boom.stages_m : ['', ''];
   if (!cur.boom.stages_m.length) cur.boom.stages_m = stages;
-  const manual = cur.boom.weightMode === 'manual';
+  const manual = weightManual(cur), oemDoc = boomOemDoc(cur);
   const unitW = secUnitW(cur);
   const est = Calc.estimateBoom(stages.map(N).filter(x => x > 0).map(x => x * 100), N(cur.crane.orig_capacity_t), N(cur.boom.numCyl), unitW);
   pane.innerHTML = (miss2.length ? `<div class="callout warn" id="s2Miss"><b>S2 尚缺：</b>${missLinks(miss2)}</div>` : '<div class="callout ok" id="s2Miss">S2 必填資料已完成。</div>') + basicCardsHtml() + `
@@ -1227,16 +1234,19 @@ function pStep2(pane) {
   <div class="card">
     <h2>S2-5　伸臂與油壓缸重量</h2>
     <p class="hint">伸臂各段長度依 S1-3（${stages.map(N).filter(x => x > 0).join('、') || '尚未設定'} m）；吊升荷重、油壓缸支數請於 S1-3 填寫。</p>
-    <div class="fgrid">
-      ${F('boom.weightMode', '伸臂重量來源', { type: 'select', options: [['auto', est.bySec ? '自動推估（依斷面單位重量）' : cur.hasChart ? '自動推估＋依荷重表反算' : '自動推估（經驗公式）'], ['manual', '手動輸入（有原廠資料／實測）']] })}
-    </div>
-    <div id="bwBox" style="margin-top:10px">${manual ? `
+    <div class="fgrid"><label class="field"><span>伸臂強度計算方式</span>
+      <select id="boomCalcMode"><option value="calc" ${oemDoc ? '' : 'selected'}>本系統計算伸臂強度（${boomDbOf(cur) ? '資料庫原廠資料' : '伸臂重量依斷面、油壓缸約 8%'}）</option>
+      <option value="oemdoc" ${oemDoc ? 'selected' : ''}>已有原廠伸臂強度計算書（不計算伸臂強度；須填入伸臂與油壓缸重量）</option></select>
+      <small>選「已有原廠計算」時，S3 不另行計算伸臂強度（計算書只套印封面，原廠計算書另附），S4 只檢核安定度；請事業單位依原廠計算書填入下列重量。與 S3 之選擇為同一設定。</small></label></div>
+    <p class="hint">重量來源：<b>${oemDoc ? '已有原廠計算 → 依原廠計算書填入' : manual ? '資料庫原廠資料' : '依斷面單位重量計算（伸臂 = 節長 × w × 1.2；油壓缸合計約 8%）'}</b></p>
+    <div id="bwBox" style="margin-top:10px">${manual ? (() => { const nc = Math.max(1, N(cur.boom.numCyl) > 0 ? Math.round(N(cur.boom.numCyl)) : Math.max((cur.boom.cylW || []).filter(x => N(x) > 0).length, Math.floor(stages.length / 2))); return `
       <table class="check-table"><tr><th>項目</th>${stages.map((_, i) => `<th>第${i + 1}節</th>`).join('')}</tr>
-      <tr><td>伸臂重量 kg</td>${stages.map((_, i) => `<td><input data-sw="${i}" value="${esc((cur.boom.segW || [])[i] || '')}" style="width:70px"></td>`).join('')}</tr>
-      <tr><td>油壓缸重量 kg</td>${stages.map((_, i) => `<td><input data-cw="${i}" value="${esc((cur.boom.cylW || [])[i] || '')}" style="width:70px"></td>`).join('')}</tr></table>`
-      : `<div class="callout info">推估伸臂各節重量（kg）：${est.segW.join('、') || '—'}；油壓缸：${est.cylW.join('、') || '—'}；合計約 <b>${Math.round(est.Wr)} kg</b>。<br><small>${est.bySec
-        ? `依斷面單位重量：第 i 節重量 = (L<sub>i</sub> − L<sub>i−1</sub>) × w<sub>i</sub> × 1.2，w = 斷面積 A × 7.85×10⁻³ kg/cm（各節 w：${unitW.map(w => (w * 100).toFixed(2)).join('、')} kg/m）；油壓缸約佔 8%。斷面取自 ${cur.hasChart === false ? 'S1-3' : 'S3 伸臂強度計算書'}。`
-        : `經驗式：Wr ≈ 23 × √(原吊升荷重 t) × 全伸長度 m，油壓缸約佔 8%（例：2.95t、12.5m 約 494 kg）。${cur.hasChart === false ? '於 S1-3 填妥各節伸臂斷面後，改依斷面單位重量 × 節長 × 1.2 推估。' : '於 S3 自行輸入各節斷面後，改依斷面單位重量 × 節長 × 1.2 推估。'}`}有原廠或實測重量時請改選「手動輸入」。${!est.bySec && cur.hasChart && !N(cur.crane.orig_capacity_t) ? '未填原吊升荷重時，計算將以荷重表最大值反推。' : ''}</small></div>`}
+      <tr><td>伸臂重量 kg</td>${stages.map((_, i) => `<td><input data-sw="${i}" inputmode="decimal" value="${esc((cur.boom.segW || [])[i] || '')}" class="${oemDoc && !(N((cur.boom.segW || [])[i]) > 0) ? 'missing' : ''}" style="width:70px"></td>`).join('')}</tr></table>
+      <table class="check-table" style="margin-top:6px"><tr><th>項目</th>${Array.from({ length: nc }, (_, i) => `<th>油壓缸 ${i + 1}</th>`).join('')}</tr>
+      <tr><td>油壓缸重量 kg</td>${Array.from({ length: nc }, (_, i) => `<td><input data-cw="${i}" inputmode="decimal" value="${esc((cur.boom.cylW || [])[i] || '')}" class="${oemDoc && !(N((cur.boom.cylW || [])[i]) > 0) ? 'missing' : ''}" style="width:70px"></td>`).join('')}</tr></table>
+      <p class="hint">油壓缸支數依 S1-3（${N(cur.boom.numCyl) > 0 ? cur.boom.numCyl + ' 支' : '未填，暫以 ' + nc + ' 支顯示'}）。</p>`; })()
+      : est.bySec ? `<div class="callout info">依斷面計算伸臂各節重量（kg）：${est.segW.join('、')}；油壓缸：${est.cylW.join('、') || '—'}；合計約 <b>${Math.round(est.Wr)} kg</b>。<br><small>第 i 節重量 = (L<sub>i</sub> − L<sub>i−1</sub>) × w<sub>i</sub> × 1.2，w = 斷面積 A × 7.85×10⁻³ kg/cm（各節 w：${unitW.map(w => (w * 100).toFixed(2)).join('、')} kg/m）；油壓缸約佔 8%。斷面取自 ${cur.hasChart === false ? 'S1-3' : 'S3 伸臂強度計算書'}，修改斷面後自動更新。</small></div>`
+      : `<div class="callout warn">伸臂重量依各節斷面單位重量計算，<b>請先${cur.hasChart === false ? '於 S1-3' : '於 S3 伸臂強度計算（自行計算）'}輸入各節伸臂斷面尺寸</b>；完成後此處自動顯示。</div>`}
     </div>
   </div>
   <div class="card">
@@ -1262,7 +1272,6 @@ function pStep2(pane) {
   bindBasicCards(pane, rerender);
   bind(pane, (p, v) => {
     refreshS2Miss(pane);
-    if (p === 'boom.weightMode') { if (v === 'manual') seedManual(); flush(); rerender(); }
     renderNav();
   });
   // 文字輸入欄位：輸入完成（離開欄位／Enter）才重繪，避免每打一字就失焦並跳回頁首
@@ -1272,21 +1281,42 @@ function pStep2(pane) {
     el.onchange = () => { flush(); const y = window.scrollY; pStep2(pane); window.scrollTo(0, y); renderNav(); };
   });
   $$('[data-reset]', pane).forEach(b => b.onclick = (e) => { e.preventDefault(); cur.stab[b.dataset.reset] = ''; flush(); const y = window.scrollY; pStep2(pane); window.scrollTo(0, y); renderNav(); });
-  $$('input[data-sw]', pane).forEach(el => el.oninput = () => { cur.boom.segW[+el.dataset.sw] = el.value; touch(); });
-  $$('input[data-cw]', pane).forEach(el => el.oninput = () => { cur.boom.cylW[+el.dataset.cw] = el.value; touch(); });
-}
-function seedManual() {
-  const st = cur.boom.stages_m.map(N).filter(x => x > 0).map(x => x * 100);
-  const e = Calc.estimateBoom(st, N(cur.crane.orig_capacity_t), N(cur.boom.numCyl), secUnitW(cur));
-  if (!(cur.boom.segW || []).some(x => N(x) > 0)) cur.boom.segW = e.segW.map(String);
-  if (!(cur.boom.cylW || []).some(x => N(x) > 0)) cur.boom.cylW = e.cylW.map(String);
+  $$('input[data-sw]', pane).forEach(el => el.oninput = () => { cur.boom.segW = cur.boom.segW || []; cur.boom.segW[+el.dataset.sw] = el.value; if (oemDoc) el.classList.toggle('missing', !(N(el.value) > 0)); touch(); });
+  $$('input[data-cw]', pane).forEach(el => el.oninput = () => { cur.boom.cylW = cur.boom.cylW || []; cur.boom.cylW[+el.dataset.cw] = el.value; if (oemDoc) el.classList.toggle('missing', !(N(el.value) > 0)); touch(); });
+  $$('input[data-sw], input[data-cw]', pane).forEach(el => el.addEventListener('change', () => { flush(); refreshS2Miss(pane); renderNav(); }));
+  $('#boomCalcMode', pane).onchange = (e) => {
+    if (!setBoomOemDoc(e.target.value === 'oemdoc')) { e.target.value = boomOemDoc(cur) ? 'oemdoc' : 'calc'; return; }
+    rerender(); renderNav();
+  };
 }
 
 /* ---------------- S3：伸臂強度計算（內嵌 伸臂強度/伸臂強度計算書.html） ---------------- */
 const boomRes = (c) => Store.subGet(c.id, 'boomStrength_result');
 /* S3 選「已有原廠計算」：不計算伸臂強度，S4 只檢核安定度，計算書只套印封面 */
 const boomOemDoc = (c) => { const st = Store.subGet(c.id, 'boomStrengthCalc.v1'); return !!(st && st.src === 'oemdoc'); };
+/* 伸臂／油壓缸重量來源：只有 S3「已有原廠計算」（及資料庫原廠機型）採輸入之原廠重量；
+   其他一律依斷面單位重量計算（伸臂 = 節長 × w × 1.2，油壓缸合計約 8%），不提供手動輸入 */
+const weightManual = (c) => boomOemDoc(c) || !!boomDbOf(c);
+Calc.setManual(weightManual);
 const oemWeightsOk = (c) => { const n = (c.boom.stages_m || []).map(N).filter(x => x > 0).length; return n > 0 && c.boom.weightMode === 'manual' && Array.from({ length: n }, (_, i) => N((c.boom.segW || [])[i]) > 0).every(Boolean); };
+/* 切換「已有原廠伸臂強度計算書」（S2-5 與 S3 共用）：on → 子頁面資料改為 oemdoc（重量改由事業單位依原廠計算書填入，不帶推估值）；
+   off → 回到 S3 選擇計算方式。回傳 false 表示使用者取消 */
+function setBoomOemDoc(on) {
+  const st = Store.subGet(cur.id, 'boomStrengthCalc.v1');
+  if (on === boomOemDoc(cur)) return true;
+  if (on) {
+    if (st && st.src && st.src !== 'oemdoc' && !confirm('改為「已有原廠伸臂強度計算書」？\n\nS3 目前的伸臂強度計算資料將被取代（如需保留，請先至 S3「儲存資料檔」）。')) return false;
+    Store.subSet(cur.id, 'boomStrengthCalc.v1', { src: 'oemdoc', step: 2, design: (st && st.design && st.design.rOff > 0) ? { rOff: st.design.rOff } : {} });
+    Store.subSet(cur.id, 'boomStrength_result', { has: true, valid: true, ok: true, src: 'oemdoc', model: cur.crane.model || '' });
+    Store.subSet(cur.id, 'boomStrength_limits', { none: true });
+    if (cur.boom.weightMode !== 'manual') { cur.boom.weightMode = 'manual'; cur.boom.segW = []; cur.boom.cylW = []; }
+  } else {
+    const s2 = st || {}; s2.src = null; s2.step = 1; Store.subSet(cur.id, 'boomStrengthCalc.v1', s2);
+    Store.subSet(cur.id, 'boomStrength_result', { has: false, valid: false, ok: false });
+  }
+  touch(); flush();
+  return true;
+}
 const boomOk = (c) => { if (boomOemDoc(c)) return true; const b = boomRes(c); return !!(b && b.has && b.valid); };
 /* 伸臂強度計算之起始資料：資料庫機具直接選用；其他機型由 S1-3 荷重性能表帶入伸臂長度與荷重點，S2-5 帶入重量（推估） */
 function boomSeed(c) {
@@ -1307,12 +1337,12 @@ function boomSeed(c) {
     return { len: L, rows };
   }).reverse();   // 同原廠計算書：由全伸排到全縮
   sd.X = lens.map(L => Math.round(L * 1000) / 10);   // 全伸時各節頭端位置（cm），以伸出至該節之伸臂總長近似
-  sd.m = N(c.boom.numCyl) > 0 ? Math.round(N(c.boom.numCyl)) : Math.max(1, Math.floor(lens.length / 2));
-  const est = c.boom.weightMode === 'manual' && (c.boom.segW || []).some(x => N(x) > 0)
+  sd.m = Math.min(Math.max(1, lens.length - 1), N(c.boom.numCyl) > 0 ? Math.round(N(c.boom.numCyl)) : Math.max(1, Math.floor(lens.length / 2)));   // 油壓缸最多 = 伸臂節數 − 1
+  const est = weightManual(c) && (c.boom.segW || []).some(x => N(x) > 0)
     ? { segW: c.boom.segW.map(N), cylW: (c.boom.cylW || []).map(N) }
     : Calc.estimateBoom(lens.map(x => x * 100), N(c.crane.orig_capacity_t), N(c.boom.numCyl), secUnitW(c));
   sd.segW = est.segW; sd.cylW = est.cylW;
-  sd.wManual = c.boom.weightMode === 'manual';   // S2-5 為原廠／實測重量（可覆寫）；推估值只補空白
+  sd.wManual = weightManual(c);   // S2-5 為原廠／實測重量（可覆寫）；推估值只補空白
   sd.w = lens.map((L, k) => { const seg = (L - (k ? lens[k - 1] : 0)) * 100; return est.segW[k] > 0 && seg > 0 ? Math.round(est.segW[k] / seg * 1000) / 1000 : null; });
   return sd;
 }
@@ -1328,6 +1358,7 @@ function boomStatHtml() {
 function pStep3(pane) {
   if (boomOemDoc(cur)) return pStep3Oem(pane);
   if (!Store.subGet(cur.id, 'boomStrengthCalc.v1')) Store.subSet(cur.id, 'boomStrength_seed', boomSeed(cur));
+  Store.subSet(cur.id, 'boomStrength_s2', boomSeed(cur));   // 最新 S1／S2 值：供「開始自行計算」與「依 S2-5 重新帶入重量」取用（不會自動套用）
   if (cur.hasChart === false) computeResult();
   const db = boomDbOf(cur), st = Store.subGet(cur.id, 'boomStrengthCalc.v1');
   const stale = st && st.src && st.src !== 'oemdoc' && ((db && st.src !== db) || (!db && st.src !== 'self'));
@@ -1340,7 +1371,7 @@ function pStep3(pane) {
         <ul><li>③ 各節伸臂斷面：${cur.hasChart === false ? '已於 S1-3 輸入（此處鎖定，修改請回 S1-3）' : '寬 B、高 H、上／側／下板厚、傾角（依原廠伸臂強度計算書或實測）'}</li>
         <li>④ 各節單位長重量 w、各部重量 Gi、全伸時各部位置（自旋轉中心起算）</li>
         <li>① 材料強度與容許應力（預設 590 N/mm² 級高張力鋼，請依材質證明修正）</li></ul>
-        已依 S1／S2 預先帶入：伸臂各段長度${cur.hasChart ? '、荷重點（取自原廠荷重性能表，伸臂角由作業半徑反算）' : '（無荷重性能表：荷重點依斷面強度自動反算，最終荷重表於 S4 再與安定度取小值，並不超過原吊升荷重）'}、各節位置與重量（<b>推估值</b>，請以原廠資料或實測值覆寫）。</div>`}
+        已依 S1／S2 預先帶入：伸臂各段長度${cur.hasChart ? '、荷重點（取自原廠荷重性能表，伸臂角由作業半徑反算）' : '（無荷重性能表：荷重點依斷面強度自動反算，最終荷重表於 S4 再與安定度取小值，並不超過原吊升荷重）'}、各節位置；各部重量依 S3 輸入之斷面單位重量自動計算（斷面修改後自動更新）。</div>`}
     ${stale ? `<div class="callout danger">S1 起重機型號已變更，目前計算資料為「${esc(st.src === 'self' ? '自行計算' : st.src)}」。請按「依 S1／S2 資料重新帶入」更新。</div>` : ''}
     <div class="callout info">S4 會以本計算之結果檢核荷重性能：各伸臂長度、作業半徑之荷重不得超過伸臂強度允許值（應力比 ≦ 1），不足者下調，降至 0 者於荷重表標示「不可作業」。</div>
     <div class="kpis" id="boomStat">${boomStatHtml()}</div>
@@ -1405,12 +1436,7 @@ function pStep3Oem(pane) {
   $$('input[data-ow]', pane).forEach(el => el.oninput = () => { cur.boom.segW[+el.dataset.ow] = el.value; el.classList.toggle('missing', !(N(el.value) > 0)); touch(); });
   $$('input[data-oc]', pane).forEach(el => el.oninput = () => { cur.boom.cylW[+el.dataset.oc] = el.value; touch(); });
   $$('[data-k="boom.numCyl"]', pane).forEach(el => el.addEventListener('change', () => { flush(); pStep3Oem(pane); }));
-  $('#btnOemBack', pane).onclick = () => {
-    const st = Store.subGet(cur.id, 'boomStrengthCalc.v1') || {};
-    st.src = null; st.step = 1; Store.subSet(cur.id, 'boomStrengthCalc.v1', st);
-    Store.subSet(cur.id, 'boomStrength_result', { has: false, valid: false, ok: false });
-    flush(); pStep3(pane); renderNav();
-  };
+  $('#btnOemBack', pane).onclick = () => { setBoomOemDoc(false); pStep3(pane); renderNav(); };
 }
 /* ---------------- S4：反算 ---------------- */
 function pStep4(pane) {
@@ -1431,7 +1457,7 @@ function pStep4(pane) {
     <h2>S4　荷重表反算（伸臂強度＋安定度檢核）</h2>
     <div class="callout info">
       <b>計算原則：</b>回歸荷重性能曲線檢討（不以 (搭乘設備重量＋載重)×2 為上限）；每一格須同時符合 <b>S3 伸臂強度</b>（應力比 ≦ 1）與<b>前方安定度</b>（SF ≧ 1.15）檢核，不足者下調荷重，降至 0 者標示「不可作業」；
-      ${cur.hasChart ? '並不得超過原廠荷重表數值及 S1 吊升荷重（新表每一格 = min［原廠值、S1 吊升荷重、伸臂強度上限、安定度上限］）。' : '並不得超過原吊升荷重。伸臂重量依原吊升荷重與伸臂長度以經驗公式推估。'}
+      ${cur.hasChart ? '並不得超過原廠荷重表數值及 S1 吊升荷重（新表每一格 = min［原廠值、S1 吊升荷重、伸臂強度上限、安定度上限］）。' : '並不得超過原吊升荷重。伸臂重量依 S1-3 各節斷面單位重量計算。'}
       <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">計算流程（每一格都經伸臂強度與安定度核算）</summary>
         <ol style="margin:6px 0 0 20px;line-height:1.7">
           <li>由 S2 各段伸臂長度、油壓缸支數與${cur.hasChart ? '原吊升荷重（或荷重表最大值）' : '原吊升荷重'}推估各節伸臂重量，求出各伸出狀態之伸臂重心 d 與前端等價質量 Wp（同安定度計算書附件 1、2）。</li>
@@ -1445,7 +1471,7 @@ function pStep4(pane) {
     </div>
     <div class="kpis">
       <div class="kpi ok"><div class="lbl">申請吊升荷重</div><div class="val">${r.liftT.toFixed(2)} 公噸</div><div class="sub">新荷重表最大值 ${r.maxVal} kg</div></div>
-      <div class="kpi"><div class="lbl">伸臂重量 Wr（${r.boom.bySec ? '推估，依斷面單位重量 × 節長 × 1.2' : r.boom.est ? '推估，依原吊升荷重 ' + (r.fitInfo && r.fitInfo.origCapUsed ? r.fitInfo.origCapUsed.toFixed(2) : N(cur.crane.orig_capacity_t) || '—') + ' t' : '輸入值'}）</div><div class="val">${r.boom.Wr} kg</div><div class="sub">各節 ${r.boom.segW.join('/')}；油壓缸 ${r.boom.cylW.join('/') || '—'}</div></div>
+      <div class="kpi"><div class="lbl">伸臂重量 Wr（${r.boom.est ? '依斷面單位重量 × 節長 × 1.2' : '輸入值'}）</div><div class="val">${r.boom.Wr} kg</div><div class="sub">各節 ${r.boom.segW.join('/')}；油壓缸 ${r.boom.cylW.join('/') || '—'}</div></div>
       <div class="kpi ${r.minSF >= 1.15 - 1e-6 ? 'ok' : 'ng'}"><div class="lbl">前方安定度最小值 SF</div><div class="val">${isFinite(r.minSF) ? r.minSF.toFixed(3) : '無翻倒之虞'}</div><div class="sub">規定 ≧ 1.15</div></div>
       ${kpi('rear1')}${kpi('rear2')}${kpi('side')}
     </div>
@@ -1456,7 +1482,7 @@ function pStep4(pane) {
     ${(r.defaultsUsed || []).length ? `<details class="callout info" style="margin-top:8px"><summary style="cursor:pointer"><b>本次計算使用 ${r.defaultsUsed.length} 項預設／推估值</b>（非實測，可至 S2-6 以實測值覆寫）</summary>
       <table class="check-table" style="margin-top:6px"><tr><th>項目</th><th>採用值</th><th>類別</th><th>依據</th></tr>
       ${r.defaultsUsed.map(u => `<tr><td>${esc(u.label)}</td><td>${u.v}</td><td><span class="tag ${u.kind === '帶入' ? 'link' : 'est'}">${u.kind}</span></td><td>${esc(u.src)}</td></tr>`).join('')}
-      ${r.boom.est ? `<tr><td>伸臂各節／油壓缸重量</td><td>${r.boom.Wr} kg</td><td><span class="tag est">推估</span></td><td>23 × √原吊升荷重(t) × 全伸長度(m)</td></tr>` : ''}</table></details>` : ''}
+      ${r.boom.est ? `<tr><td>伸臂各節／油壓缸重量</td><td>${r.boom.Wr} kg</td><td><span class="tag est">計算</span></td><td>(L<sub>i</sub> − L<sub>i−1</sub>) × 斷面單位重量 w<sub>i</sub> × 1.2；油壓缸約 8%</td></tr>` : ''}</table></details>` : ''}
     <h3>新荷重表（吊升荷重，單位 kg，含吊具）</h3>
     <div class="legend"><span><i style="background:#fef3c7"></i>安定度主導</span><span><i style="background:#ccfbf1"></i>伸臂強度主導</span><span><i style="background:#fecaca;border:2px solid #dc2626"></i>不可作業（荷重降至 0）</span><span><i style="background:#f1f5f9"></i>原廠/原吊升荷重限制</span><span><i style="background:#ede9fe"></i>遞減修正</span><span>小字＝原廠值／強度上限／安定度上限</span><span>斜線＝小於最小作業半徑（伸臂長 × cos θm，θm 見 S2-6），伸臂無法到達</span></div>
     <div class="chart-wrap"><table class="load-table compact">
