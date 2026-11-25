@@ -631,7 +631,7 @@ function pStep1(pane) {
   </div>
   <div class="card" id="chartCard">
     <h2>S1-2　機型與原廠資料完整度</h2>
-    <p class="hint">下列為資料庫已收錄的機型，依資料完整度排序。<b>型號必須與機具銘牌完全一致</b>才可選用（尾碼不同，例如 URA506 與 URA506WY，構造略有差異，視為不同機型）。
+    <p class="hint">下列為資料庫已收錄的機型，依系列分組（點系列名稱展開／收合），依資料完整度排序。<b>型號必須與機具銘牌完全一致</b>才可選用（尾碼不同，例如 URA506 與 URA506WY，構造略有差異，視為不同機型）。
       選用後，荷重性能表會帶入 <b>S1-3</b>、伸臂強度資料帶入 <b>S3</b>；❌ 的項目需自行量測或輸入。資料庫沒有符合的型號時，請改用列表最下方的方式。</p>
     ${catalogHtml()}
     ${fb === 'ai' ? `<div class="seg-body"><h3 style="margin-top:0">上傳原廠荷重性能表＋AI 判讀</h3><div class="uploads">${uploadCard('origChart')}</div>${aiBlock('chart', '只解析荷重性能表，結果填入 S1-3 荷重性能表與起重機型號')}</div>` : ''}
@@ -645,6 +645,16 @@ function pStep1(pane) {
   if (cur.hasChart) renderChartEditor($('#chartEditor', pane));
   bindS13(pane, rerender);
   $$('[data-pick]', pane).forEach(b => b.onclick = () => { if (pickModel(b.dataset.pick)) { rerender(); renderNav(); } });
+  $$('tr[data-grp]', pane).forEach(tr => {
+    const toggle = () => {
+      const open = !tr.classList.contains('open'), key = tr.dataset.key;
+      tr.classList.toggle('open', open); tr.setAttribute('aria-expanded', open);
+      open ? CATALOG_OPEN.add(key) : CATALOG_OPEN.delete(key);
+      $$(`tr[data-in="${tr.dataset.grp}"]`, pane).forEach(r => { r.hidden = !open; });
+    };
+    tr.onclick = toggle;
+    tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  });
   $$('[data-fb]', pane).forEach(b => b.onclick = () => {
     const v = b.dataset.fb;
     cur.hasChart = v !== 'none'; cur.chartSource = v === 'none' ? '' : v; cur.crane.dbModel = '';
@@ -956,15 +966,37 @@ function catalog() {
 function fallbackOf(c) { return c.hasChart === false ? 'none' : (c.hasChart === true && c.chartSource && c.chartSource !== 'db' ? c.chartSource : null); }
 const selectedModel = (c) => c.hasChart === true && (c.chartSource || 'db') === 'db' ? c.crane.dbModel : '';
 function scoreCell(n, total) { const pct = Math.round(n / total * 100); return `<div class="score"><div class="progress"><i style="width:${pct}%"></i></div><b>${n}/${total}</b></div>`; }
+const CATALOG_OPEN = new Set();
 function catalogHtml() {
   const keys = Object.keys(HAS_LABEL), sel = selectedModel(cur), fb = fallbackOf(cur), T = keys.length;
   const ck = (v) => v ? '<span class="ck ok">✅</span>' : '<span class="ck no">❌</span>';
-  const rows = catalog().map(x => `<tr class="${sel === x.id ? 'sel' : ''}">
+  /* 依系列分組收合：預設只展開「使用中」型號所在的系列；使用者展開／收合的狀態記在 CATALOG_OPEN */
+  const groups = [];
+  catalog().forEach(x => {
+    const key = x.series || '其他型號（範例）';
+    let g = groups.find(q => q.key === key);
+    if (!g) groups.push(g = { key, maker: String(x.maker).split('（')[0], items: [] });
+    g.items.push(x);
+  });
+  groups.forEach(g => { g.best = Math.max(...g.items.map(x => x.score)); g.items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)); });
+  groups.sort((a, b) => b.best - a.best || a.key.localeCompare(b.key));
+  const selGrp = groups.find(g => g.items.some(x => x.id === sel));
+  if (selGrp && !CATALOG_OPEN.seeded) { CATALOG_OPEN.add(selGrp.key); }
+  CATALOG_OPEN.seeded = true;
+  const row = (x, gi, open) => `<tr class="${sel === x.id ? 'sel' : ''}" data-in="${gi}"${open ? '' : ' hidden'}>
       <td class="c">${sel === x.id ? '<span class="pill done">使用中</span>' : `<button class="btn btn-outline btn-xs" data-pick="${esc(x.id)}">選用</button>`}</td>
       <td><b>${esc(x.id)}</b><div class="hint">${esc([String(x.maker).split('（')[0], x.series].filter(Boolean).join('　'))}</div></td>
       <td class="hint">${x.booms.map(b => (+b).toFixed(2)).join('、')} m</td>
       ${keys.map(k => `<td class="c">${ck(x.has[k])}</td>`).join('')}
-      <td>${scoreCell(x.score, T)}</td></tr>`).join('');
+      <td>${scoreCell(x.score, T)}</td></tr>`;
+  const rows = groups.map((g, gi) => {
+    const open = CATALOG_OPEN.has(g.key), hasSel = g === selGrp;
+    return `<tr class="grp${open ? ' open' : ''}${hasSel ? ' has-sel' : ''}" data-grp="${gi}" data-key="${esc(g.key)}" tabindex="0" role="button" aria-expanded="${open}">
+      <td colspan="${T + 4}"><span class="caret">▸</span><b>${esc(g.key)}</b>
+        <span class="hint">${esc(g.maker)}　${g.items.length} 個型號：${g.items.map(x => esc(x.id)).join('、')}</span>
+        ${hasSel ? `<span class="pill done">使用中：${esc(sel)}</span>` : ''}</td></tr>`
+      + g.items.map(x => row(x, gi, open)).join('');
+  }).join('');
   const fbRow = (v, icon, title, desc, n) => `<tr class="fb ${fb === v ? 'sel' : ''}">
       <td class="c">${fb === v ? '<span class="pill done">使用中</span>' : `<button class="btn btn-outline btn-xs" data-fb="${v}">選用</button>`}</td>
       <td colspan="2"><b>${icon} ${title}</b><div class="hint">${desc}</div></td>

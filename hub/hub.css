@@ -223,6 +223,14 @@ textarea.mono { width: 100%; min-height: 140px; font-family: Consolas, monospace
 .model-table td, .model-table th { vertical-align: middle; }
 .model-table th.c, .model-table td.c { text-align: center; white-space: nowrap; }
 .model-table tr.sel td { background: #ecfdf5; }
+.model-table tr.grp td { background: #f8fafc; cursor: pointer; user-select: none; }
+.model-table tr.grp:hover td { background: #eef2f7; }
+.model-table tr.grp:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.model-table tr.grp.has-sel td { background: #ecfdf5; }
+.model-table tr.grp .caret { display: inline-block; width: 1.2em; color: var(--muted); transition: transform .15s; }
+.model-table tr.grp.open .caret { transform: rotate(90deg); }
+.model-table tr.grp .hint { margin-left: 10px; }
+.model-table tr.grp .pill { margin-left: 8px; }
 .model-table tr.sep td { background: #f1f5f9; font-weight: 700; color: var(--muted); font-size: .8rem; }
 .model-table tr.fb td { background: #fffbeb; }
 .model-table tr.fb.sel td { background: #fef3c7; }
