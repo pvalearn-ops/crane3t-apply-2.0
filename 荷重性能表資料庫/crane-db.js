@@ -11,6 +11,7 @@
      booms  ：各節伸出時之伸臂長度（m），取自 Crane Mounting Dimensions ❷
      outrigger_mm：外伸撐座寬度（mm），取自安裝尺寸圖（max = 全張出，荷重表依此條件）
      mount_mm：安裝尺寸 ❶❸❹（mm）
+     tables ：（多田野）各伸臂一張小表 [共用節數, '半徑…', '荷重…']，載入時自動轉成 radii／stages
    新增型號：照同樣格式加一筆即可，載入時會自動檢查欄數是否對齊。
    ============================================================ */
 (function () {
@@ -22,6 +23,9 @@
   const O266 = { max: 3400, mid2: 2900, mid1: 2400, min: 1710 };   // UR-W266
   const O370 = { max: 4200, mid2: 3400, mid1: 2700, min: 2020 };
   const O500 = { max: 3800, mid: 3000, min: 2190 };
+  const TADANO = '多田野 TADANO';
+  const SRC_ZE = 'Tadano_TM-ZE290HRS.pdf', SRC_ZR = 'Tadano_TM-ZR290_荷重表.jpg';
+  const OTD = { max: 3400, mid2: 2900, mid1: 2400, min: 1720 };   // 多田野 TM-ZE290HRS／TM-ZR290
 
   const RAW = [
     /* ---------------- UR-V290 系列（輕型卡車） ---------------- */
@@ -207,8 +211,97 @@
         '/ / / / 1230 1030 880 730 630 580 530 430@6.93 - - - - - -',
         '/ / / / / / 680 600 530 480 430 360 310 290@8.83 - - - -',
         '/ / / / / / / 380 330 290 260 220 190 160 140 140@10.73 - -',
-        '/ / / / / / / / / / 220 180 150 130 120 110 100 100'] }
+        '/ / / / / / / / / / 220 180 150 130 120 110 100 100'] },
+
+    /* ================= 多田野 TADANO ================= */
+    /* TM-ZE290HRS 系列：Tadano_TM-ZE290HRS.pdf（TM-ZE290HRS-E-22-11-01）
+       荷重取 CRANE STRENGTH 列（強度決定之額定荷重，亦即 Table D 全張出值）；空車（EMPTY CHASSIS）額定值依車輛 Table A/C/D 而較低，請依實車安定度核對。
+       表列荷重含吊鉤 30 kg。起伏 1°～76°；撐座 1,720／2,400／2,900／3,400 mm（中心距）。
+       最小作業半徑取自 Working Range 圖。 */
+    { model: 'TM-ZE293HRS', series: 'TM-ZE290HRS', maker: TADANO, source: SRC_ZE, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      minRadius: 0.62, firstCol: '1.6 以下',
+      booms: [2.85, 4.74, 6.60],
+      tables: [
+        [2, '1.6 2.0 2.5 3.0 3.5 4.0 4.54', '3030 2330 1880 1500 1250 1080 980'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.4', '1880 1680 1430 1230 1080 980 900 800 730 680']] },
+    { model: 'TM-ZE294HRS', series: 'TM-ZE290HRS', maker: TADANO, source: SRC_ZE, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      minRadius: 0.72, firstCol: '1.6 以下',
+      booms: [3.17, 5.12, 7.01, 8.90],
+      tables: [
+        [2, '1.6 2.0 2.5 3.0 3.5 4.0 4.5 4.92', '3030 2330 1880 1500 1250 1080 930 850'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.81', '1880 1680 1430 1230 1080 930 830 730 650 580'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.7', '1080 1080 980 780 650 550 480 430']] },
+    { model: 'TM-ZE295HRS', series: 'TM-ZE290HRS', maker: TADANO, source: SRC_ZE, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      minRadius: 0.70, firstCol: '1.5 以下',
+      booms: [3.13, 5.07, 7.00, 8.90, 10.80],
+      tables: [
+        [2, '1.5 2.0 2.5 3.0 3.5 4.0 4.5 4.87', '3030 2180 1730 1430 1230 1080 930 830'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.8', '1880 1680 1430 1180 1030 880 780 680 630 530'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.7', '1030 950 830 680 580 500 430 400'],
+        [1, '4.0 4.5 5.0 6.0 7.0 8.0 9.0 10.0 10.6', '680 630 580 480 400 350 300 250 230']] },
+    { model: 'TM-ZE296HRS', series: 'TM-ZE290HRS', maker: TADANO, source: SRC_ZE, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      minRadius: 0.74, firstCol: '1.5 以下',
+      booms: [3.23, 5.17, 7.10, 9.00, 10.90, 12.80],
+      tables: [
+        [2, '1.5 2.0 2.5 3.0 3.5 4.0 4.5 4.97', '3030 2180 1730 1430 1230 1050 900 800'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.9', '1880 1680 1430 1180 1030 880 780 680 600 500'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.8', '900 900 830 680 580 500 430 350'],
+        [1, '4.0 4.5 5.0 6.0 7.0 8.0 9.0 10.0 10.7', '680 630 580 480 400 350 300 250 230'],
+        [1, '5.3 6.0 7.0 8.0 9.0 10.0 11.0 12.6', '280 250 220 200 180 160 140 120']] },
+
+    /* TM-ZR290 系列（Cargo Crane ZR296/295/294/293）：紙本型錄翻拍 Tadano_TM-ZR290_*.jpg（原廠荷重性能表參考 3/4）
+       表列荷重不含吊鉤（30 kg）、吊索等，須自荷重中扣除。起伏 1°～76°；撐座 1.72／2.4／2.9／3.4 m。
+       最小作業半徑型錄未標示。 */
+    { model: 'TM-ZR293', series: 'TM-ZR290', maker: TADANO, source: SRC_ZR, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      firstCol: '1.5 以下',
+      booms: [2.85, 4.72, 6.60],
+      tables: [
+        [2, '1.5 2.0 2.5 3.0 3.5 4.0 4.52', '3030 2280 1830 1480 1250 1080 980'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.4', '1880 1630 1330 1130 980 880 780 700 630 580']] },
+    { model: 'TM-ZR294', series: 'TM-ZR290', maker: TADANO, source: SRC_ZR, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      firstCol: '1.5 以下',
+      booms: [3.17, 5.12, 7.01, 8.90],
+      tables: [
+        [2, '1.5 2.0 2.5 3.0 3.5 4.0 4.5 4.92', '3030 2280 1830 1480 1250 1080 930 830'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.81', '1880 1630 1330 1130 980 880 780 700 630 530'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.7', '980 880 780 630 530 430 380 330']] },
+    { model: 'TM-ZR295', series: 'TM-ZR290', maker: TADANO, source: SRC_ZR, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      firstCol: '1.45 以下',
+      booms: [3.13, 5.07, 7.00, 8.90, 10.80],
+      tables: [
+        [2, '1.45 2.0 2.5 3.0 3.5 4.0 4.5 4.87', '3030 2130 1730 1430 1230 1030 900 830'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.8', '1730 1530 1280 1080 930 830 730 680 630 530'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.7', '930 830 730 580 480 410 360 330'],
+        [1, '4.0 4.5 5.0 6.0 7.0 8.0 9.0 10.0 10.6', '480 430 380 300 260 230 200 180 180']] },
+    { model: 'TM-ZR296', series: 'TM-ZR290', maker: TADANO, source: SRC_ZR, cap_kg: 3030, minAngle: 1, maxAngle: 76, hook_kg: 30, outrigger_mm: OTD,
+      firstCol: '1.45 以下',
+      booms: [3.23, 5.17, 7.10, 9.00, 10.90, 12.80],
+      tables: [
+        [2, '1.45 2.0 2.5 3.0 3.5 4.0 4.5 4.97', '3030 2130 1730 1430 1230 1030 880 750'],
+        [1, '2.2 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.9', '1730 1530 1280 1080 930 830 730 680 600 480'],
+        [1, '3.0 3.5 4.0 5.0 6.0 7.0 8.0 8.8', '930 830 730 580 480 410 360 330'],
+        [1, '4.0 4.5 5.0 6.0 7.0 8.0 9.0 10.0 10.7', '480 430 380 300 260 230 200 180 180'],
+        [1, '5.3 6.0 7.0 8.0 9.0 10.0 11.0 12.6', '280 240 210 180 160 140 130 100']] }
   ];
+
+  /* 多田野型錄為「各伸臂長度一張小表、半徑欄各不相同」（tables：[共用此表之節數, 半徑, 荷重]），
+     轉為本資料庫格式：半徑欄取各表聯集；表內未列之半徑取「下一個較大半徑」之荷重（偏安全）；
+     小於該表最小半徑填斜線、大於最大半徑填空白。
+     兩節共用一表（如「2.85 m / 4.74 m Boom」）時，全縮節僅保留半徑 ≤ 該節伸臂長度之欄位（偏安全）。 */
+  RAW.forEach(m => {
+    if (!m.tables) return;
+    const T = [];
+    m.tables.forEach(([n, r, w]) => {
+      const R = r.split(' ').map(Number), W = w.split(' ').map(Number);
+      if (R.length !== W.length) console.error(`[crane-db] ${m.model}：半徑 ${R.length} 個、荷重 ${W.length} 個`);
+      for (let k = 0; k < n; k++) {
+        const L = m.booms[T.length];
+        T.push(k < n - 1 ? R.map((x, i) => [x, W[i]]).filter(p => p[0] <= L + 1e-9) : R.map((x, i) => [x, W[i]]));
+      }
+    });
+    m.radii = [...new Set(T.flat().map(p => p[0]))].sort((a, b) => a - b);
+    m.stages = T.map(P => m.radii.map(r => r < P[0][0] - 1e-9 ? '/' : r > P[P.length - 1][0] + 1e-9 ? '-' : String(P.find(p => p[0] >= r - 1e-9)[1])).join(' '));
+  });
 
   const tok = (t) => t === '-' ? '' : t === '/' ? '/' : t.includes('@') ? t.replace(/^(\d+)@([\d.]+)$/, '$1 ($2m)') : t;
   const fx = (x) => String(x);
@@ -218,7 +311,7 @@
     rows.forEach((r, i) => { if (r.length !== m.radii.length) console.error(`[crane-db] ${m.model} 第 ${i + 1} 節：${r.length} 格，半徑欄 ${m.radii.length} 個`); });
     if (rows.length !== m.booms.length) console.error(`[crane-db] ${m.model}：荷重列數 ${rows.length} ≠ 伸臂長度數 ${m.booms.length}`);
     return Object.assign({}, m, {
-      maker: UNIC,
+      maker: m.maker || UNIC,
       label: `${m.model}（${m.booms.length} 節，${m.booms[0]}～${m.booms[m.booms.length - 1]} m，撐座全張 ${m.outrigger_mm.max} mm）`,
       /* 轉成 S1 荷重表編輯器格式：cells[半徑列][伸臂欄] */
       chart: {
@@ -226,7 +319,7 @@
         radii: m.radii.map(fx),
         cells: m.radii.map((_, ri) => rows.map(r => tok(r[ri] || '-'))),
         ropes: [],
-        notes: `原廠型錄 ${m.source}（${m.model}，外伸撐座全張出 ${m.outrigger_mm.max} mm）。第一列半徑原表為 ${m.firstCol} m；表列荷重須扣除吊鉤（${m.hook_kg} kg）、吊索及附件重量。`
+        notes: `原廠型錄 ${m.source}（${m.model}，外伸撐座全張出 ${m.outrigger_mm.max} mm）。第一列半徑原表為 ${m.firstCol} m；${m.tables ? '原表每節伸臂各列不同半徑，未列之半徑取下一個較大半徑之荷重；' : ''}表列荷重須扣除吊鉤（${m.hook_kg} kg）、吊索及附件重量。`
       }
     });
   });

@@ -1726,7 +1726,7 @@ function syncDocs(c) {
   }
   // 備註：車籍與搭乘設備資料、旋轉限度
   spec.remarks = [
-    '型式：' + (c.vehicle.model || ''),
+    '型式：' + (c.crane.model || ''),   // 吊桿（起重機）型式，非台車型式
     '牌照號碼：' + (c.vehicle.plate || ''),
     '引擎號碼：' + (c.vehicle.engine_no || ''),
     '搭乘設備編號：' + (c.platform.no || ''),
@@ -1745,10 +1745,11 @@ function syncDocs(c) {
   if (Wh > 0) I('hook_weight', (Wh / 1000).toFixed(3));
   I('drum_dia', D.drum_dia); I('sheave_dia', D.sheave_dia); I('rope_main_nom_dia', D.rope_d);
   I('speed_hoist', D.speed_hoist); I('speed_rotate', D.speed_slew);
-  if (N(D.speed_luff) > 0) I('speed_derrick', Math.round(N(D.speed_luff) * 60 * 10) / 10);   // 明細表 度/sec → 自行檢查紀錄 度/min
-  // 積載型不適用之項目（履帶部、桁架腳架、車輪阻擋器等）預帶「/」
+  I('speed_derrick', D.speed_luff);   // 與明細表相同（依說明書照填，含單位，例：1~76度/7sec）
+  // 積載型不適用之項目預帶「/」：輔助伸臂 1(4)(5)(6)、擴散接頭器 1(9)、配重 3(2)、履帶部、桁架腳架、
+  // 棘爪棘輪 二4(5)、捲揚動力切換 二7(3)、車輪阻擋器等
   sc.results = sc.results || {};
-  ['res_1_6_1', 'res_1_6_2', 'res_1_6_3', 'res_1_7_1', 'res_1_7_2', 'res_7_1_1', 'res_7_1_2', 'res_6_4_2', 'res_3_2_1', 'res_3_2_2', 'res_5_2_1', 'res_5_2_2'].forEach(k => { if (!sc.results[k]) sc.results[k] = '/'; });
+  ['res_1_1_4', 'res_1_1_5', 'res_1_1_6', 'res_1_1_9', 'res_1_3_2', 'res_2_4_5', 'res_2_7_3', 'res_1_6_1', 'res_1_6_2', 'res_1_6_3', 'res_1_7_1', 'res_1_7_2', 'res_7_1_1', 'res_7_1_2', 'res_6_4_2', 'res_3_2_1', 'res_3_2_2', 'res_5_2_1', 'res_5_2_2'].forEach(k => { if (!sc.results[k]) sc.results[k] = '/'; });
   // 額定輸出（cc）：取 S5 原動機額定輸出中的數字（AI 由車主聯排氣量帶入）
   const pw = String(D.engine_power || ''); if (/cc/i.test(pw) || /^\s*[\d.]+\s*$/.test(pw)) I('engine_power', pw.replace(/[^\d.]/g, ''));
   // 吊鉤尺寸（S5-4）與開口標距，單位 mm

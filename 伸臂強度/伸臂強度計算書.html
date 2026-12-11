@@ -51,6 +51,9 @@ nav a.sub2{font-size:13px;padding:11px 10px}
 .pick .card button.pri{align-self:flex-start;margin-top:auto}
 .src-banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--accent-bg);border:1px solid #c5d8ef;border-radius:8px;padding:10px 14px;margin-bottom:16px}
 .src-banner b{color:var(--accent)}
+.src-banner.warn{background:#fff7e6;border-color:#f0b75a}
+.src-tag{color:#9a3412;font-weight:700}
+.sheet .src-note{border:1pt solid #000;padding:2mm 4mm;margin:6mm auto 0;display:inline-block;font-size:11pt;font-weight:700}
 .lockmark{font-size:12px;color:var(--muted);font-weight:400;margin-left:8px}
 h2{font-size:18px;margin:4px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
 h3{font-size:15px;margin:18px 0 8px}
@@ -284,6 +287,7 @@ function startSelf(tpl) {
   const m = MACHINES[tpl] ? MACHINES[tpl].data() : dataBlank();
   S = newState(m, 'self', 'est', MACHINES[tpl] ? m.project.model + '（自行計算）' : '');
   Object.assign(S.design, SELF_DESIGN);
+  S.tpl = MACHINES[tpl] ? tpl : null;   // 記錄範本：用於判斷「以原廠數據為範本／經手改／手動鍵入」
 }
 /* 斷面位置預設值：A-A 距旋轉中心 100 cm；第 k 節斷面位於前一節頭端內側，扣除擋板：
    x斷面(k) = X(k−1) − (n − k) × 擋板 10 cm（例 5 節、X = 250/500/750/1000/1250 → 100/210/470/730/990） */
@@ -811,10 +815,10 @@ function renderDesign() {
   <div class="card"><h3 style="margin-top:0">伸臂材料與容許應力</h3><div class="grid">
     ${fld('抗拉強度 σB', 'design.sigB', 'kgf/cm²')}
     ${fld('降伏應力 σy', 'design.sigY', 'kgf/cm²')}
+    ${fld('彈性係數 E', 'design.E', 'kgf/cm²')}
+    ${fld(isDb() ? '熔接效率 η（原廠機型固定以 1.0 計算）' : '熔接效率 η（有非破壞檢測可取 1.0）', 'design.weldEff', '', isDb() ? 'disabled title="原廠機型固定以 1.0 計算"' : '')}
     <div class="f"><label>基本容許應力 σa₀ = min(σy ÷ 1.5, σB ÷ 1.8)</label><span class="calc" id="sA0val"></span><span class="u">kgf/cm²</span></div>
     ${fld('容許應力增加係數（含風荷重組合）', 'design.kA', '')}
-    ${fld('彈性係數 E', 'design.E', 'kgf/cm²')}
-    ${fld(isDb() ? '熔接效率 η（原廠機型固定以 1.0 計算）' : '熔接效率 η（有非破壞檢測可取 1.0）', 'design.weldEff', '')}
     <div class="f"><label>容許拉應力 σa = σa₀ × 係數 × η</label><span class="calc" id="sAval"></span><span class="u">kgf/cm²</span></div>
     <div class="f"><label>容許壓應力 σca = σa₀ ÷ 1.15 × 係數 × η</label><span class="calc" id="sAcval"></span><span class="u">kgf/cm²</span></div>
   </div>
@@ -1296,13 +1300,14 @@ function buildPrint() {
     $('#pageStyle').textContent = '@page{size:A4 portrait;margin:12mm 12mm 14mm}';
     return;
   }
-  const C = compute(), d = S.design, P = S.project, N = S.booms.length, sa = sigA();
+  const C = compute(), d = S.design, P = S.project, N = S.booms.length, sa = sigA(), si = srcInfo();
   const ph = (t) => `<div class="ph"><span>${esc(P.title)}　MODEL：${esc(P.model)}</span><span>${t}</span></div>`;
   let o = '';
   // --- 封面 ---
   o += `<div class="sheet">${ph('伸臂強度計算書')}
     <div class="cover"><div class="t1">伸臂強度計算書</div><div class="t2">STRENGTH CALCULATION SHEET FOR BOOM</div>
     <div class="t2" style="margin-top:18mm">${esc(P.title)}</div><div class="t2">MODEL：${esc(P.model)}</div>
+    ${si.orig ? '' : `<div class="src-note">${S.src === 'self' ? `本計算書非原廠帶入資料（${esc(si.short)}）` : `本計算書之設計條件經手改（${esc(si.changed.join('、'))}）`}</div>`}
     <div class="t2" style="font-size:10.5pt;margin-top:20mm">日期：${esc(P.date)}</div></div>
     <h2>目錄</h2><div class="kv"><span>1. 計算標準與結果</span><span></span><span>2. 伸臂強度計算方法</span><span></span><span>3. 臨界斷面形狀與斷面性質</span><span>圖 1、表 1</span>
     <span>4. 重量與重心位置</span><span>表 2 ~ 表 4</span><span>5. 應力計算結果</span><span>表 5 ~ 表 9</span>${$('#pvDetail').checked ? '<span>6. 各斷面最不利性能計算明細</span><span></span>' : ''}<span>附錄　吊升荷重表</span><span>最後一頁</span></div></div>`;
@@ -1315,10 +1320,11 @@ function buildPrint() {
     <span>水平荷重係數 β</span><span>${d.phi}</span><span>風力係數 C</span><span>${d.C}</span><span>速度壓 q</span><span>${d.qk} × ⁴√${Math.max(d.h, 16)} = ${f(qWind(), 2)} kgf/m²</span>
     <span>吊索掛數 n<sub>R</sub></span><span>${d.nRope}</span><span>軸力</span><span>各節均計入（通用式，見 2-2）</span>
     <span>伸臂角 θ</span><span>${d.thetaFromR ? `由作業半徑反算：θ = cos⁻¹[(R + a) / 伸臂長]，a = ${f(d.rOff || 0, 2)} m（伸臂腳銷在迴轉中心後方之距離）` : '依原廠荷重表所列各荷重點之伸臂角'}</span>
+    <span>資料來源</span><span${si.orig ? '' : ' style="font-weight:700"'}>${esc(si.text)}</span>
     <span>重心位置資料</span><span>${C.eff.mode === 'est' ? '自行計算（依伸臂長度推算，以旋轉中心為基準點）' : `原廠計算書（${esc(S.project.model)}）`}</span></div>
     <h3>伸臂材料</h3>
     <div class="kv"><span>抗拉強度 σB</span><span>${f(d.sigB, 0)} kgf/cm² 以上</span><span>降伏應力 σy</span><span>${f(d.sigY, 0)} kgf/cm² 以上</span>
-    <span>彈性係數 E</span><span>${f(d.E, 0)} kgf/cm²</span>
+    <span>彈性係數 E</span><span>${f(d.E, 0)} kgf/cm²</span><span>熔接效率 η</span><span>${weld()}</span>
     ${d.fatigueOn ? `<span>疲勞限</span><span>${f(d.fatigue, 0)} kgf/cm²</span>` : ''}
 </div>
     <h3>容許應力</h3>
@@ -1478,6 +1484,7 @@ function updateComputed() {
   const C = compute();
   const d = S.design;
   $('#hdrInfo').textContent = `${S.project.title || ''}　MODEL：${S.project.model || ''}`;
+  const srcEl = $('#srcBanner'), srcH = srcBannerHTML(); if (srcEl && srcEl.dataset.h !== srcH) { srcEl.innerHTML = srcH; srcEl.dataset.h = srcH; }   // 手改後即時更新來源標註
   const sa0 = $('#sA0val'); if (sa0) sa0.textContent = f(sigA0(), 0);
   const sa = $('#sAval'); if (sa) sa.textContent = f(sigA(), 0);
   const sac = $('#sAcval'); if (sac) sac.textContent = f(sigAc(), 0);
@@ -1567,10 +1574,10 @@ function selfBlankLabel() {
 /* STEP 1 第一張卡片：目前資料（已有輸入時顯示，提醒使用者直接繼續編輯，避免重新選擇而覆蓋） */
 function curDataCard() {
   if (!S.src) return '';
-  const kind = S.src === 'oemdoc' ? '已有原廠計算' : isDb() ? '資料庫原廠資料' : '自行計算';
+  const kind = S.src === 'oemdoc' ? '已有原廠計算' : isDb() ? '資料庫原廠資料' : '自行計算', si = srcInfo();
   const lens = S.src === 'oemdoc' ? [] : (S.stages || []).map(st => Number(st.len)).filter(x => x > 0).sort((a, b) => a - b);
   return `<div class="card" style="border:2px solid var(--accent);background:var(--accent-bg)"><h3>📂 目前資料</h3>
-      <div><span class="tag" style="background:#fff">${kind}</span>${S.project.model ? `<span class="tag" style="background:#fff">${esc(S.project.model)}</span>` : ''}</div>
+      <div><span class="tag" style="background:#fff">${kind}</span>${S.project.model ? `<span class="tag" style="background:#fff">${esc(S.project.model)}</span>` : ''}${si.short ? `<span class="tag" style="background:${si.orig ? '#fff' : '#fff7e6'};${si.orig ? '' : 'color:#9a3412;border-color:#f0b75a'}">${esc(si.short)}</span>` : ''}</div>
       <div class="spec">${lens.length ? `伸臂 ${S.booms.length} 節：${lens.map(x => f(x, 2)).join('、')} m${S.est && S.geoMode === 'est' ? `；伸縮油壓缸 ${S.est.m} 支` : ''}` : S.src === 'oemdoc' ? '伸臂強度依原廠計算書，本系統不另行計算。' : ''}</div>
       <div class="note">已有輸入資料，請按下方按鈕繼續編輯。選擇右側其他方式將<b>覆蓋</b>目前輸入（可先「儲存資料檔」）。</div>
       <button class="pri" data-act="resume">繼續目前資料 →</button></div>`;
@@ -1621,10 +1628,45 @@ function renderOemDoc() {
     <button data-act="toStep1">← 重新選擇計算方式</button></div>`;
   saveResult('oemdoc');
 }
+/* 資料來源判定：原廠帶入（未改／設計條件經手改）、以原廠數據為範本（未改／經手改）、手動鍵入 */
+const SRC_DESIGN_KEYS = { sigB: '抗拉強度', sigY: '降伏應力', E: '彈性係數', weldEff: '熔接效率', kA: '容許應力增加係數',
+  psi1: 'ψ₁', psi2: 'ψ₂', phi: 'β', C: '風力係數', qk: '速度壓係數', h: '受風高', headA: '頭部受風面積', nRope: '吊索掛數',
+  omegaMode: 'ω 取值方式', omegaCls: 'ω 鋼材級別', omegaRow: 'ω 取值欄', fatigueOn: '疲勞檢核', fatigue: '疲勞限' };
+function srcSame(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => srcSame(x, b[i]));
+  const na = a === '' || a == null ? null : a, nb = b === '' || b == null ? null : b;
+  if (typeof na === 'number' && typeof nb === 'number') return Math.abs(na - nb) < 1e-6;
+  return na === nb;
+}
+function srcDesignDiff(base) {
+  return Object.keys(SRC_DESIGN_KEYS).filter(k => !srcSame(S.design[k], base[k])).map(k => SRC_DESIGN_KEYS[k]);
+}
+function srcInfo() {
+  if (isDb()) {
+    const M = MACHINES[S.src], ch = srcDesignDiff(M.data().design);
+    return { orig: !ch.length, short: ch.length ? '原廠資料（設計條件經手改）' : '原廠資料帶入',
+      text: `資料庫原廠資料 ${M.brand} ${S.project.model}（原廠計算書 ${M.doc}）${ch.length ? `；設計條件經手改：${ch.join('、')}` : '；未經修改'}`, changed: ch };
+  }
+  if (S.src !== 'self') return { orig: false, short: '', text: '', changed: [] };
+  const M = MACHINES[S.tpl];
+  if (!M) return { orig: false, short: '手動鍵入', text: '非原廠帶入資料：斷面尺寸、重量、荷重表等數值為手動鍵入', changed: [] };
+  const b = M.data(), ch = [];
+  const secKeys = ['B', 'H', 'tt', 'ts', 'tb', 'at', 'ab', 'fold', 'dtL', 'dtT', 'dbL', 'dbT'];
+  if (S.booms.length !== b.booms.length || S.booms.some((bm, k) => secKeys.some(key => !srcSame(bm.sec[key], b.booms[k].sec[key])))) ch.push('斷面尺寸');
+  if (S.stages.length !== b.stages.length || S.stages.some((st, i) => !srcSame(st.len, b.stages[i].len) || st.rows.length !== b.stages[i].rows.length
+    || st.rows.some((r, j) => !srcSame(r[0], b.stages[i].rows[j][0]) || !srcSame(r[1], b.stages[i].rows[j][1])))) ch.push('荷重表');
+  const ei = (S.est && S.est.items) || [], bi = (b.est && b.est.items) || [];
+  if (ei.length !== bi.length || ei.some((it, i) => !srcSame(it.G, bi[i].G))) ch.push('重量');
+  if (S.est && b.est && (!srcSame(S.est.X, b.est.X) || !srcSame(S.est.Xsec, b.est.Xsec) || !srcSame(S.est.m, b.est.m))) ch.push('重心／斷面位置');
+  ch.push(...srcDesignDiff({ ...b.design, ...SELF_DESIGN }));
+  return { orig: false, short: ch.length ? `以 ${M.model} 原廠數據為範本（經手改）` : `以 ${M.model} 原廠數據為範本`,
+    text: `非原廠帶入資料：以 ${M.brand} ${M.model} 原廠數據為範本自行計算${ch.length ? `，經手改：${ch.join('、')}` : '（數值未修改，依自行計算條件計算）'}`, changed: ch };
+}
 function srcBannerHTML() {
+  const si = srcInfo();
   return isDb()
-    ? `<div class="src-banner"><span>資料來源：<b>資料庫 ${esc(MACHINES[S.src].brand)} ${esc(S.project.model)}</b>（原廠計算書 ${esc(MACHINES[S.src].doc)}）</span><span class="note">外觀尺寸、重量、重心距離、荷重點為原廠資料並鎖定；設計條件與計算方式可調整。</span><span style="flex:1"></span><button data-act="toStep1">← 重新選擇機具</button></div>`
-    : `<div class="src-banner"><span>資料來源：<b>自行計算</b>${S.project.model ? '（' + esc(S.project.model) + '）' : ''}</span><span class="note">重心依伸臂長度推算，其他數值請自行填寫（黃底欄位）。</span><span style="flex:1"></span><button data-act="toStep1">← 重新選擇機具</button></div>`;
+    ? `<div class="src-banner${si.orig ? '' : ' warn'}"><span>資料來源：<b>資料庫 ${esc(MACHINES[S.src].brand)} ${esc(S.project.model)}</b>（原廠計算書 ${esc(MACHINES[S.src].doc)}）</span>${si.orig ? '' : `<span class="src-tag">⚠ 設計條件經手改：${esc(si.changed.join('、'))}</span>`}<span class="note">外觀尺寸、重量、重心距離、荷重點為原廠資料並鎖定；設計條件與計算方式可調整。</span><span style="flex:1"></span><button data-act="toStep1">← 重新選擇機具</button></div>`
+    : `<div class="src-banner warn"><span>資料來源：<b>自行計算</b>${S.project.model ? '（' + esc(S.project.model) + '）' : ''}</span><span class="src-tag">⚠ ${esc(si.text)}</span><span class="note">重心依伸臂長度推算，其他數值請自行填寫（黃底欄位）。</span><span style="flex:1"></span><button data-act="toStep1">← 重新選擇機具</button></div>`;
 }
 function renderAll() {
   const s2 = S.step === 2 && S.src;

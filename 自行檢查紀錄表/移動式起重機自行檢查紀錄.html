@@ -357,6 +357,7 @@
   .w-num-sm { width: 38px !important; min-width: 38px !important; max-width: 42px !important; } /* 2~3位數字 (如：mm、直徑、KW) */
   .w-num-md { width: 50px !important; min-width: 50px !important; max-width: 55px !important; } /* 3~4位數字 (如：斷面、長度、節距) */
   .w-num-lg { width: 75px !important; min-width: 75px !important; } /* 較長數字/文字 */
+  .w-luff { width: 130px !important; min-width: 130px !important; } /* 起伏速率（含單位文字，例：1~76度/7sec） */
 
   /* ===== 檢查結果輸入格 ===== */
   .result-input-wrap {
@@ -1927,7 +1928,7 @@
         </tr>
         <tr>
           <td class="desc-cell">
-            <div class="desc-p nowrap-line">額定速率：吊升(m/min)：<input type="text" class="inline-input w-num-sm" id="speed_hoist">；起伏(度/min)：<input type="text" class="inline-input w-num-sm" id="speed_derrick"></div>
+            <div class="desc-p nowrap-line">額定速率：吊升(m/min)：<input type="text" class="inline-input w-num-sm" id="speed_hoist">；起伏(度/min)：<input type="text" class="inline-input w-luff" id="speed_derrick"></div>
             <div class="desc-p nowrap-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;旋轉(r.p.m)：<input type="text" class="inline-input w-num-sm" id="speed_rotate">；行走(m/min) ：<input type="text" class="inline-input w-num-sm" id="speed_travel"></div>
           </td>
           <td class="result-col">
@@ -2425,7 +2426,7 @@
     // 簽章欄之三個日期為印出後手寫之空白線，不提供輸入
   });
 </script>
-<script src="result-toggle.js?v=20261006a"></script>
+<script src="result-toggle.js?v=20261211a"></script>
 
 </body>
 </html>

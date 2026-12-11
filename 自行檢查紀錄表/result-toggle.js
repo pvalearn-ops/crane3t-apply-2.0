@@ -10,8 +10,9 @@
   document.head.appendChild(style);
 
   const ALLOWED = ['', 'V', '/'];
-  // 預設為「/」的項目（空白時自動填入）：(5)吊架鎖扣(Twist lock)，僅貨櫃吊架用
-  const DEFAULT_SLASH = ['res_1_9_5'];
+  // 預設為「/」的項目（空白時自動填入）：吊架鎖扣(Twist lock，僅貨櫃吊架用)、輔助伸臂 1(4)(5)(6)、
+  // 擴散接頭器 1(9)、配重 3(2)、棘爪棘輪 二4(5)、捲揚動力切換裝置 二7(3)
+  const DEFAULT_SLASH = ['res_1_9_5', 'res_1_1_4', 'res_1_1_5', 'res_1_1_6', 'res_1_1_9', 'res_1_3_2', 'res_2_4_5', 'res_2_7_3'];
   const norm = (v) => { v = String(v || '').trim(); return ALLOWED.includes(v) ? v : (v === 'v' || v === '✓' || v === '✔' ? 'V' : (v ? 'V' : '')); };
   const all = () => Array.from(document.querySelectorAll('.result-input'));
   const fire = (el) => el.dispatchEvent(new Event('input', { bubbles: true }));
