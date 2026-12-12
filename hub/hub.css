@@ -310,3 +310,8 @@ textarea.mono { width: 100%; min-height: 140px; font-family: Consolas, monospace
 /* 尚缺提醒之欄位連結 */
 .miss-link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .miss-link:hover { color: #1d4ed8; }
+
+/* 首頁聯絡資訊 */
+.app-footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 16px; padding: 18px 16px 26px; border-top: 1px solid var(--line); margin-top: 24px; font-size: .9rem; color: #334155; text-align: center; }
+.app-footer a { color: #1d4ed8; font-weight: 600; text-decoration: none; }
+.app-footer a:hover { text-decoration: underline; }
