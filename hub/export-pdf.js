@@ -2,6 +2,8 @@
  * 產出完整申請資料 PDF
  * 依「文件需求一覽」順序，將各文件頁面（以列印樣式擷取成 A4 影像）與上傳之附件
  * （圖片、PDF 原頁）串接成單一 PDF，並自動產生封面與目錄頁次。
+ * 頁碼依大項各自編號（3-1、3-2…），補件抽換某一大項時不影響其他大項；
+ * 頁碼與目錄均不印總頁數，避免頁數增減時連帶重印。
  */
 const PdfExport = (() => {
   const LIB = {
@@ -203,6 +205,22 @@ const PdfExport = (() => {
       page.drawImage(await this.embedCanvas(cv), { x: 0, y: 0, width: A4[0], height: A4[1] });
     }
     newPage(land) { const p = this.doc.addPage(land ? [A4[1], A4[0]] : A4); if (this.cur) this.cur.count++; return p; }
+
+    /* 頁尾頁碼「大項-頁」。內建字型不含中文，「目錄」「附」改以圖片繪製 */
+    async pageLabel(p, no, n) {
+      const t = `${no}-${n}`, size = 11, y = 9, { width } = p.getSize();
+      if (/^[\x20-\x7e]+$/.test(t)) {
+        p.drawText(t, { x: width / 2 - this.font.widthOfTextAtSize(t, size) / 2, y, size, font: this.font, color: PDFLib.rgb(0.2, 0.2, 0.2) });
+        return;
+      }
+      const cv = document.createElement('canvas'), g = cv.getContext('2d'), fs = 48;
+      const font = `${fs}px Arial,"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif`;
+      g.font = font; cv.width = Math.ceil(g.measureText(t).width) + 8; cv.height = Math.ceil(fs * 1.3);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      g.font = font; g.fillStyle = '#333'; g.textBaseline = 'middle'; g.fillText(t, 4, cv.height / 2);
+      const k = size / fs;
+      p.drawImage(await this.embedCanvas(cv), { x: (width - cv.width * k) / 2, y: y - 3, width: cv.width * k, height: cv.height * k });
+    }
 
     async embedCanvas(cv) { return this.doc.embedJpg(dataUrlBytes(cv.toDataURL('image/jpeg', 0.88))); }
 
@@ -508,22 +526,14 @@ const PdfExport = (() => {
     // 封面與目錄
     log('製作封面與目錄…');
     const before = B.doc.getPageCount();
-    let offset = 1, tmp;
-    for (let k = 0; k < 3; k++) {
-      const cv = await B.captureHtml(coverHtml(c, B.toc, offset), COVER_CSS, 1000);
-      tmp = new Builder(log); tmp.doc = await PDFLib.PDFDocument.create();
-      await tmp.addCanvas(cv, {});
-      if (tmp.doc.getPageCount() === offset) break;
-      offset = tmp.doc.getPageCount();
-    }
+    const tmp = new Builder(log); tmp.doc = await PDFLib.PDFDocument.create();
+    await tmp.addCanvas(await B.captureHtml(coverHtml(c, B.toc), COVER_CSS, 1000), {});
     const coverCopied = await B.doc.copyPages(tmp.doc, tmp.doc.getPageIndices());
     coverCopied.forEach((p, i) => B.doc.insertPage(i, p));
-    // 頁碼
-    const total = B.doc.getPageCount();
-    B.doc.getPages().forEach((p, i) => {
-      const { width } = p.getSize(); const t = `- ${i + 1} / ${total} -`;
-      p.drawText(t, { x: width / 2 - B.font.widthOfTextAtSize(t, 9) / 2, y: 10, size: 9, font: B.font, color: PDFLib.rgb(0.4, 0.4, 0.4) });
-    });
+    // 頁碼：依大項各自從 1 起編
+    const all = B.doc.getPages(), total = all.length, nCover = coverCopied.length;
+    for (let i = 0; i < nCover; i++) await B.pageLabel(all[i], '目錄', i + 1);
+    for (const t of B.toc) for (let i = 0; i < t.count; i++) await B.pageLabel(all[nCover + t.start - 1 + i], t.no, i + 1);
     B.doc.setTitle('移動式起重機檢查申請資料 ' + (c.company.name || c.name));
     const bytes = await B.doc.save();
     log(`完成：共 ${total} 頁（文件 ${before} 頁＋封面目錄 ${coverCopied.length} 頁）`);
@@ -544,7 +554,7 @@ const PdfExport = (() => {
     .cv li.miss{color:#b91c1c;}
     .cv .foot{font-size:12px;color:#475569;line-height:1.6;}`;
 
-  function coverHtml(c, toc, offset) {
+  function coverHtml(c, toc) {
     const e = (s) => String(s == null ? '' : s).replace(/[&<>]/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[x]));
     const r = c.result && c.result.ok ? c.result : null;
     const d = new Date();
@@ -558,10 +568,10 @@ const PdfExport = (() => {
         <tr><td>承辦人</td><td>${e(c.company.contact)}</td><td>聯絡電話</td><td>${e(c.company.mobile || c.company.tel)}</td></tr>
       </table>
       <table>
-        <tr><th class="no">項次</th><th>名稱</th><th>檢附內容</th><th class="pg">頁次</th></tr>
+        <tr><th class="no">項次</th><th>名稱</th><th>檢附內容</th><th class="pg">起始頁</th></tr>
         ${toc.map(t => `<tr><td class="no">${t.no}</td><td><b>${e(t.title)}</b></td>
           <td>${t.free ? '免付' : t.feeText ? e(t.feeText) : `<ul>${t.items.map(x => `<li>${e(x)}</li>`).join('')}${t.missing.map(x => `<li class="miss">${e(x)}</li>`).join('')}</ul>`}</td>
-          <td class="pg">${t.count ? `${t.start + offset}${t.count > 1 ? '–' + (t.start + offset + t.count - 1) : ''}` : '—'}</td></tr>`).join('')}
+          <td class="pg">${t.count ? `${t.no}-1` : '—'}</td></tr>`).join('')}
       </table>
       <div class="foot">本資料由事業單位使用「三噸以下起重機申請」工具產出，所載資料、量測值及附件之真實性由事業單位負責。吊升荷重及荷重表以檢查機構審查及現場檢查結果為準。</div>
     </div>`;
