@@ -1,9 +1,8 @@
 /**
  * 產出完整申請資料 PDF
  * 依「文件需求一覽」順序，將各文件頁面（以列印樣式擷取成 A4 影像）與上傳之附件
- * （圖片、PDF 原頁）串接成單一 PDF，並自動產生封面與目錄頁次。
- * 頁碼依大項各自編號（3-1、3-2…），補件抽換某一大項時不影響其他大項；
- * 頁碼與目錄均不印總頁數，避免頁數增減時連帶重印。
+ * （圖片、PDF 原頁）串接成單一 PDF，並自動產生封面與目錄。
+ * 僅「6. 強度計算書」印頁碼（6-1、6-2…），其餘大項與封面目錄均不印頁碼，方便補件抽換。
  */
 const PdfExport = (() => {
   const LIB = {
@@ -206,20 +205,10 @@ const PdfExport = (() => {
     }
     newPage(land) { const p = this.doc.addPage(land ? [A4[1], A4[0]] : A4); if (this.cur) this.cur.count++; return p; }
 
-    /* 頁尾頁碼「大項-頁」。內建字型不含中文，「目錄」「附」改以圖片繪製 */
-    async pageLabel(p, no, n) {
-      const t = `${no}-${n}`, size = 11, y = 9, { width } = p.getSize();
-      if (/^[\x20-\x7e]+$/.test(t)) {
-        p.drawText(t, { x: width / 2 - this.font.widthOfTextAtSize(t, size) / 2, y, size, font: this.font, color: PDFLib.rgb(0.2, 0.2, 0.2) });
-        return;
-      }
-      const cv = document.createElement('canvas'), g = cv.getContext('2d'), fs = 48;
-      const font = `${fs}px Arial,"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif`;
-      g.font = font; cv.width = Math.ceil(g.measureText(t).width) + 8; cv.height = Math.ceil(fs * 1.3);
-      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-      g.font = font; g.fillStyle = '#333'; g.textBaseline = 'middle'; g.fillText(t, 4, cv.height / 2);
-      const k = size / fs;
-      p.drawImage(await this.embedCanvas(cv), { x: (width - cv.width * k) / 2, y: y - 3, width: cv.width * k, height: cv.height * k });
+    /* 頁尾頁碼「大項-頁」（如 6-1） */
+    pageLabel(p, no, n) {
+      const t = `${no}-${n}`, size = 11;
+      p.drawText(t, { x: p.getSize().width / 2 - this.font.widthOfTextAtSize(t, size) / 2, y: 9, size, font: this.font, color: PDFLib.rgb(0.2, 0.2, 0.2) });
     }
 
     async embedCanvas(cv) { return this.doc.embedJpg(dataUrlBytes(cv.toDataURL('image/jpeg', 0.88))); }
@@ -530,10 +519,9 @@ const PdfExport = (() => {
     await tmp.addCanvas(await B.captureHtml(coverHtml(c, B.toc), COVER_CSS, 1000), {});
     const coverCopied = await B.doc.copyPages(tmp.doc, tmp.doc.getPageIndices());
     coverCopied.forEach((p, i) => B.doc.insertPage(i, p));
-    // 頁碼：依大項各自從 1 起編
+    // 頁碼：僅第 6 項（強度計算書）編頁碼，其餘不印，方便抽換
     const all = B.doc.getPages(), total = all.length, nCover = coverCopied.length;
-    for (let i = 0; i < nCover; i++) await B.pageLabel(all[i], '目錄', i + 1);
-    for (const t of B.toc) for (let i = 0; i < t.count; i++) await B.pageLabel(all[nCover + t.start - 1 + i], t.no, i + 1);
+    for (const t of B.toc.filter(t => t.no === 6)) for (let i = 0; i < t.count; i++) B.pageLabel(all[nCover + t.start - 1 + i], t.no, i + 1);
     B.doc.setTitle('移動式起重機檢查申請資料 ' + (c.company.name || c.name));
     const bytes = await B.doc.save();
     log(`完成：共 ${total} 頁（文件 ${before} 頁＋封面目錄 ${coverCopied.length} 頁）`);
@@ -548,7 +536,6 @@ const PdfExport = (() => {
     .cv th,.cv td{border:1px solid #334155;padding:8px 10px;vertical-align:top;}
     .cv th{background:#e2e8f0;}
     .cv .info td:nth-child(odd){background:#f1f5f9;font-weight:700;width:18%;}
-    .cv .pg{text-align:center;white-space:nowrap;width:90px;}
     .cv .no{text-align:center;width:46px;}
     .cv ul{margin:2px 0 0 18px;padding:0;font-size:13px;}
     .cv li.miss{color:#b91c1c;}
@@ -560,7 +547,7 @@ const PdfExport = (() => {
     const d = new Date();
     return `<div class="cv">
       <h1>移動式起重機（搭乘設備）檢查申請資料</h1>
-      <div class="sub">三公噸以下移動式起重機（伸臂強度計算及安定度計算）　‧　製表日期：民國 ${d.getFullYear() - 1911} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日</div>
+      <div class="sub">未滿三公噸移動式起重機（伸臂強度計算及安定度計算）　‧　製表日期：民國 ${d.getFullYear() - 1911} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日</div>
       <table class="info">
         <tr><td>事業單位</td><td>${e(c.company.name)}</td><td>統一編號</td><td>${e(c.company.tax_id)}</td></tr>
         <tr><td>車牌號碼</td><td>${e(c.vehicle.plate)}</td><td>機具</td><td>${e([c.crane.type, c.crane.maker, c.crane.model].filter(Boolean).join(' '))}</td></tr>
@@ -568,12 +555,11 @@ const PdfExport = (() => {
         <tr><td>承辦人</td><td>${e(c.company.contact)}</td><td>聯絡電話</td><td>${e(c.company.mobile || c.company.tel)}</td></tr>
       </table>
       <table>
-        <tr><th class="no">項次</th><th>名稱</th><th>檢附內容</th><th class="pg">起始頁</th></tr>
+        <tr><th class="no">項次</th><th>名稱</th><th>檢附內容</th></tr>
         ${toc.map(t => `<tr><td class="no">${t.no}</td><td><b>${e(t.title)}</b></td>
-          <td>${t.free ? '免付' : t.feeText ? e(t.feeText) : `<ul>${t.items.map(x => `<li>${e(x)}</li>`).join('')}${t.missing.map(x => `<li class="miss">${e(x)}</li>`).join('')}</ul>`}</td>
-          <td class="pg">${t.count ? `${t.no}-1` : '—'}</td></tr>`).join('')}
+          <td>${t.free ? '免付' : t.feeText ? e(t.feeText) : `<ul>${t.items.map(x => `<li>${e(x)}</li>`).join('')}${t.missing.map(x => `<li class="miss">${e(x)}</li>`).join('')}</ul>`}</td></tr>`).join('')}
       </table>
-      <div class="foot">本資料由事業單位使用「三噸以下起重機申請」工具產出，所載資料、量測值及附件之真實性由事業單位負責。吊升荷重及荷重表以檢查機構審查及現場檢查結果為準。</div>
+      <div class="foot">本資料由事業單位使用「未滿三公噸起重機申請」工具產出，所載資料、量測值及附件之真實性由事業單位負責。吊升荷重及荷重表以檢查機構審查及現場檢查結果為準。</div>
     </div>`;
   }
 

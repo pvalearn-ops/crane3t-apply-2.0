@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261216a';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261218a';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -2001,8 +2001,8 @@ function openPdfModal() {
       注意：換網址開啟後看不到原本的申請案，請先在此按「匯出備份」，再到新網址「匯入」。</div>` : ''}
     ${pr.done < pr.total ? `<div class="callout warn">文件尚未全部完成（${pr.done}/${pr.total}）。仍可先產出檢視，未完成項目會在目錄中以紅字標示。</div>` : '<div class="callout ok">所有文件項目皆已完成。</div>'}
     ${cur.needReapply ? '<div class="callout danger">S1～S6 的資料在套用後有變更，申請文件尚未更新；建議先按左側「套用到申請文件」。</div>' : ''}
-    <p class="hint">依「文件需求一覽」順序串接：封面＋目錄（含頁次）→ 各文件 → 上傳之附件（PDF 以原頁合併）。頁數多時約需 1–3 分鐘，請勿關閉網頁。</p>
-    <p class="hint">頁碼依大項各自編號（如 3-1、3-2）。補件時可只勾選要更換的大項重新產出，抽換該大項即可，其他大項頁碼不變。</p>
+    <p class="hint">依「文件需求一覽」順序串接：封面＋目錄 → 各文件 → 上傳之附件（PDF 以原頁合併）。頁數多時約需 1–3 分鐘，請勿關閉網頁。</p>
+    <p class="hint">僅「6. 強度計算書」印頁碼（6-1、6-2…），其餘文件不印頁碼。補件時可只勾選要更換的大項重新產出，直接抽換即可。</p>
     <div style="display:grid;gap:4px;margin:8px 0">${PDF_SECTIONS.map(([k, l]) => `<label class="agree-row" style="margin:0;font-weight:500"><input type="checkbox" data-sec="${k}" checked> ${l}</label>`).join('')}</div>
     <div id="pdfProg" class="pdf-prog" hidden>
       <div class="pdf-prog-head"><span id="pdfProgStep">準備中…</span><span id="pdfProgTime">0:00</span></div>
