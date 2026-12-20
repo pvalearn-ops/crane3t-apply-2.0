@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261220e';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261220g';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -350,6 +350,7 @@ function itemParts(c, it, files) {
       return [
         { label: '正面工程圖（外伸撐座全伸寬度、前／後輪距標註）', ok: isFinite(dv.front) && isFinite(dv.B1) && isFinite(dv.B2) },
         { label: '側面工程圖（軸距、前輪中心至旋轉中心距離、車高標註）', ok: isFinite(dv.side) && isFinite(dv.H) && isFinite(dv.h) },
+        { label: '伸臂圖（第 1～X 節伸出長度標註）', ok: dv.stages.length > 0 },
         { label: '機具現場照片', ok: fileOk('sitePhoto') },
         { label: '吊鉤照片', ok: fileOk('hookPhoto') },
         { label: '車主聯', ok: fileOk('ownerCert') },
@@ -558,7 +559,10 @@ const DIM_LINK = {
   H: ['step2', '[data-k="vehicle.wheelbase_cm"]', '軸距（S2-2 車籍資料）'],
   h: ['step2', '[data-k="vehicle.height_cm"]', '車高（S2-2 車籍資料）'],
   S: ['step2', '[data-stab="S"]', '前輪中心至旋轉中心距離 S（S2-6）'],
-  a: ['step3', '#oemA', '伸臂腳銷在迴轉中心後方之距離 a（S3，自動計算）']   // 已有原廠計算時捲到該欄位；其他情形停在 S3
+  a: ['step3', '#oemA', '伸臂腳銷在迴轉中心後方之距離 a（S3，自動計算）'],   // 已有原廠計算時捲到該欄位；其他情形停在 S3
+  L: ['step1', '#chartEditor, .stage-list', '各伸出狀態之伸臂長度（S1-3）'],
+  secS1: ['step1', '[data-sec="0,B"]', '伸臂臨界斷面（S1-3）'],
+  secS3: ['step3', null, '伸臂臨界斷面（S3）']
 };
 /* 網址帶 &f=<尺寸代號> 時：捲到對應欄位、聚焦並閃爍提示，之後移除該參數 */
 function focusFromHash() {
@@ -1972,25 +1976,14 @@ function openPreview(f) {
 }
 
 /* ---------------- S6：照片與證明文件上傳 ---------------- */
-/* 伸臂各節長度表（取自 S1-3，列於 3. 組配圖） */
-function boomTableHtml() {
-  const st = (cur.boom.stages_m || []).map(N).filter(x => x > 0);
-  if (!st.length) return '<p class="hint">伸臂各節長度：請先於 S1-3 建立荷重性能表或填寫伸臂各段長度。</p>';
-  const r2 = (v) => Math.round(v * 100) / 100;
-  return `<h3>伸臂各節長度表</h3>
-    <table class="check-table boom-len-table"><tr><th>節</th><th>各節長度 (m)</th><th>伸出至該節之伸臂總長 (m)</th></tr>
-    ${st.map((L, i) => `<tr><td>第 ${i + 1} 節${i ? '' : '（基本臂）'}</td><td>${r2(L - (i ? st[i - 1] : 0))}</td><td>${r2(L)}</td></tr>`).join('')}
-    <tr><th>合計</th><th>${r2(st[st.length - 1])}</th><th>全伸 ${r2(st[st.length - 1])}</th></tr></table>
-    <p class="hint">長度取自 S1-3，列於 PDF「3. 組配圖」。</p>`;
-}
 function uploadSections(part) {
   const drawing = `
   <div class="card"><h2>3. 組配圖（工程圖）</h2>
-    <p class="hint">正面、側面採用工程圖，尺寸自動套印（外伸撐座全伸寬度取自 S2-6 Lw、前輪中心至旋轉中心取自 S2-6 S；前／後輪距、軸距、車高取自 S2-2 車籍資料；伸臂軸心至旋轉中心取自 S3 伸臂腳銷偏移 a，預設 20 cm），不需上傳或調整；修改尺寸請回 S2-2／S2-6。</p>
+    <p class="hint">正面、側面、伸臂圖採用工程圖，尺寸自動套印（各節伸出長度取自 S1-3、臨界斷面取自 S1-3 或 S3；外伸撐座全伸寬度取自 S2-6 Lw、前輪中心至旋轉中心取自 S2-6 S；前／後輪距、軸距、車高取自 S2-2 車籍資料；伸臂軸心至旋轉中心取自 S3 伸臂腳銷偏移 a，預設 20 cm），不需上傳或調整；修改尺寸請回 S2-2／S2-6。</p>
     <p class="hint">👉 點選圖上的尺寸數字，可直接前往該欄位修改。</p>
     <div class="eng-drawings"><figure><div class="dim-box"><img data-drawing="front" alt="正面工程圖"></div><figcaption>正面圖－外伸撐座全張、輪距</figcaption></figure>
-      <figure><div class="dim-box"><img data-drawing="side" alt="側面工程圖"></div><figcaption>側面圖－軸距、前輪與旋轉中心、伸臂軸心、車高</figcaption></figure></div>
-    ${boomTableHtml()}</div>
+      <figure><div class="dim-box"><img data-drawing="side" alt="側面工程圖"></div><figcaption>側面圖－軸距、前輪與旋轉中心、伸臂軸心、車高</figcaption></figure>
+      <figure class="wide"><div class="dim-box"><img data-drawing="boom" alt="伸臂圖"></div><figcaption>伸臂圖（示意，不依比例）－第 1～X 節伸出長度、各節臨界斷面</figcaption></figure></div></div>
   <div class="card"><h2>3. 機具照片</h2>
     <p class="hint">機具現場照片可上傳多張，產出 PDF 時依序附上；點縮圖可預覽。</p>
     <div class="uploads">${['sitePhoto', 'hookPhoto'].map(uploadCard).join('')}</div></div>

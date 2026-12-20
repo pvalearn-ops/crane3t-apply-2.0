@@ -398,19 +398,12 @@ const PdfExport = (() => {
     B.section(3, '組配圖或相當圖件（照片及標註尺寸）');
     if (S.drawing) await B.divider('3', '組配圖或相當圖件', '工程圖標註尺寸及機具照片');
     if (S.drawing) {
-      await safe('組配工程圖（正面／側面）', async () => {
+      await safe('組配工程圖（正面／側面／伸臂）', async () => {
         log('產生組配工程圖…');
         const v = Drawings.valuesOf(c);
         await B.addImageUrl(await Drawings.render('front', v), '正面圖（外伸撐座全張）－外伸撐座全伸寬度、前／後輪距');
         await B.addImageUrl(await Drawings.render('side', v), '側面圖－軸距、前輪中心至旋轉中心距離、伸臂軸心至旋轉中心距離、車高');
-        // 伸臂各節長度表
-        const st = (c.boom.stages_m || []).map(Number).filter(x => x > 0);
-        if (st.length) {
-          const r2 = (v) => Math.round(v * 100) / 100;
-          const html = `<table class="bt"><tr><th>節</th><th>各節長度 (m)</th><th>伸出至該節之伸臂總長 (m)</th></tr>${st.map((L, i) => `<tr><td>第 ${i + 1} 節${i ? '' : '（基本臂）'}</td><td>${r2(L - (i ? st[i - 1] : 0))}</td><td>${r2(L)}</td></tr>`).join('')}<tr><th>合計</th><th>${r2(st[st.length - 1])}</th><th>全伸 ${r2(st[st.length - 1])}</th></tr></table>`;
-          const cv = await B.captureHtml(html, '.bt{border-collapse:collapse;width:100%;font-family:"Microsoft JhengHei",sans-serif;font-size:18px}.bt th,.bt td{border:1.5px solid #000;padding:8px 10px;text-align:center}.bt th{background:#f1f5f9}', 900);
-          await B.addCanvas(cv, { caption: '伸臂各節長度表', fit: true });
-        }
+        await B.addImageUrl(await Drawings.render('boom', v), '伸臂圖（示意圖，不依比例）－第 1～X 節伸出長度、各節臨界斷面');
       });
       await attach('sitePhoto', '機具現場照片');
       await attach('hookPhoto', '吊鉤照片');
