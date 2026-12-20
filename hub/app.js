@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261218a';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261220e';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -213,6 +213,44 @@ $('#fileImportCase').addEventListener('change', async (e) => {
 });
 
 /* ============================================================
+   申請前提影片（YouTube 嵌入彈出視窗）
+   ============================================================ */
+const VIDEO = { id: 'kUaq3BAMjFM', title: '未滿三公噸申請前自行安定度試驗介紹' };
+let videoFrom = null;   // 開啟視窗的卡片／按鈕：視窗由此處放大展開、關閉時縮回
+function videoAnim(closing) {
+  const m = $('#videoModal');
+  if (!m.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  const b = m.getBoundingClientRect(), a = videoFrom && videoFrom.isConnected ? videoFrom.getBoundingClientRect() : null;
+  const small = a && a.width && b.width
+    ? `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${Math.max(.08, a.width / b.width)})`
+    : 'scale(.6)';
+  const kf = [{ transform: small, opacity: 0 }, { opacity: 1, offset: .4 }, { transform: 'none', opacity: 1 }];
+  return m.animate(kf, closing
+    ? { duration: 240, easing: 'ease-in', direction: 'reverse', fill: 'forwards' }
+    : { duration: 460, easing: 'cubic-bezier(.2, 1.25, .35, 1)' });
+}
+function openVideo(from) {
+  const m = $('#videoModal'); if (m.open) return;
+  videoFrom = from;
+  $('#videoTitle').textContent = '⚠️ 申請前提：' + VIDEO.title;
+  $('#videoLink').href = 'https://www.youtube.com/watch?v=' + VIDEO.id;
+  // referrerpolicy 必填：YouTube 需要來源網址，否則播放器會顯示錯誤 153
+  $('#videoFrame').innerHTML = `<iframe src="https://www.youtube.com/embed/${VIDEO.id}?autoplay=1&rel=0&playsinline=1" title="${esc(VIDEO.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+  m.showModal(); videoAnim(false);
+}
+function closeVideo() {
+  const m = $('#videoModal'); if (!m.open || m.classList.contains('closing')) return;
+  const an = videoAnim(true);
+  if (!an) return m.close();
+  m.classList.add('closing');
+  setTimeout(() => { m.close(); an.cancel(); }, 240);   // 以計時器關閉（不等動畫事件），畫面更新慢的電腦也能準時關閉
+}
+$('#btnVideoClose').addEventListener('click', closeVideo);
+$('#videoModal').addEventListener('cancel', e => { e.preventDefault(); closeVideo(); });
+$('#videoModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeVideo(); });   // 點視窗外側關閉
+$('#videoModal').addEventListener('close', () => { $('#videoModal').classList.remove('closing'); $('#videoFrame').innerHTML = ''; });   // 移除播放器以停止播放
+
+/* ============================================================
    申請案清單
    ============================================================ */
 function renderList() {
@@ -227,6 +265,7 @@ function renderList() {
       <div class="btn-row">
         <button class="btn btn-primary" id="btnNew">➕ 建立申請案</button>
         <button class="btn btn-outline" id="btnImport">📂 匯入備份檔</button>
+        <button class="btn btn-outline" id="btnVideo" title="${esc(VIDEO.title)}">⚠️ 申請前提（影片）</button>
       </div>
     </div>
     <div class="callout info">
@@ -250,7 +289,16 @@ function renderList() {
           <button class="btn btn-danger-outline" data-del="${m.id}">🗑 刪除</button>
         </div>
       </div>`; }).join('')}</div>`
-    : `<div class="empty"><div style="font-size:3rem">🗂️</div><p>尚無申請案，請按「建立申請案」開始。</p></div>`}
+    : `<button type="button" class="video-card" id="videoCard">
+        <span class="video-thumb"><img src="https://i.ytimg.com/vi/${VIDEO.id}/maxresdefault.jpg" alt="" onerror="this.remove()"><i class="video-play"></i></span>
+        <span class="video-info">
+          <span class="video-tag">⚠️ 申請前提</span>
+          <span class="video-name">${esc(VIDEO.title)}</span>
+          <span class="video-desc">須先依影片自行完成安定度試驗，才可以提出申請。請先看完影片，再建立申請案。</span>
+          <span class="btn btn-primary">▶ 觀看影片</span>
+        </span>
+      </button>
+      <div class="empty after-video"><p>🗂️ 尚無申請案。確認符合上述申請前提後，請按「建立申請案」開始。</p></div>`}
   </section>`;
   // 進度須含上傳檔案（組配圖照片、材質證明、設置證明等）：檔案存於 IndexedDB，讀取後再更新各卡片進度
   list.forEach(m => {
@@ -266,6 +314,8 @@ function renderList() {
     const c = Store.create(name.trim() || undefined); go(c.id, 'step1');
   };
   $('#btnImport').onclick = () => $('#fileImportCase').click();
+  $('#btnVideo').onclick = e => openVideo(e.currentTarget);
+  if ($('#videoCard')) $('#videoCard').onclick = e => openVideo(e.currentTarget);
   $$('[data-open]').forEach(b => b.onclick = () => go(b.dataset.open, 'overview'));
   $$('[data-dup]').forEach(b => b.onclick = async () => {
     const src = Store.get(b.dataset.dup);
@@ -477,6 +527,10 @@ function missTarget(t) {
   const M = [
     [/^事業單位名稱$/, ['step2', '[data-k="company.name"]']],
     [/^設置地址或受檢地點/, ['step2', '[data-addr="site"] [data-part="county"]']],
+    [/^負責人$/, ['step2', '[data-k="company.owner"]']], [/^事業單位電話$/, ['step2', '[data-k="company.tel"]']],
+    [/^事業單位地址$/, ['step2', '[data-addr="company"] [data-part="county"]']],
+    [/^起重機型號$/, ['step2', '[data-k="crane.model"]']], [/^製造序號$/, ['step2', '[data-k="crane.serial"]']],
+    [/^吊升荷重（S4/, ['step4', null]],
     [/^車牌號碼$/, v('plate')], [/^前輪距$/, v('front_track_cm')], [/^後輪距$/, v('rear_track_cm')], [/^車高$/, v('height_cm')],
     [/^空重（含起重機）$/, v('empty_weight_kg')],
     [/^吊具組（吊鉤）重量 Wh$/, c && c.hasChart === false ? ['step1', '[data-k="stab.Wh"]'] : ['step2', '[data-stab="Wh"]']],
@@ -582,7 +636,34 @@ function uploadCard(slot) {
     <label class="btn btn-outline">📎 ${fs.length && !d.multi ? '更換' : d.image ? '選擇照片／拍照' : '選擇檔案／拍照（圖片或 PDF）'}<input type="file" accept="${d.image ? 'image/*' : 'image/*,application/pdf'}" ${d.multi ? 'multiple' : ''} hidden></label>
   </div>`;
 }
+/* 8. 切結書：資料由 S2／S4 自動帶入，證明文件於列印後手寫勾選；產出 PDF 時即時產生（不需重新套用） */
+const affMissHtml = () => { const m = Affidavit.missing(cur); return m.length ? '<b>未帶入（可點選補填，或列印後手寫）：</b>' + missLinks(m) : '✔ 資料已帶入，產出 PDF 時自動附上。'; };
+function affidavitHtml() {
+  const card = (k, desc) => `<div class="aff-card">
+    <div class="t">${Affidavit.KINDS[k]}</div><div class="d">${desc}</div>
+    <button type="button" class="btn btn-outline" data-aff-view="${k}">👁 預覽切結書</button></div>`;
+  return `<div class="aff-cards">
+    ${card('setup', '切結本機具為初次申請檢查，且於期限前設置。列印後請手寫勾選證明文件並簽章。')}
+    ${card('vehicle', '切結機具現況與行車執照、車主聯所載內容一致。列印後請簽章。')}
+  </div>
+  <div class="callout ${Affidavit.missing(cur).length ? 'warn' : 'ok'}">${affMissHtml()}</div>
+  <label class="aff-date">切結日期（兩份共用；空白則列印後手寫）<input type="date" data-aff="aff_date" value="${esc(cur.docs.aff_date || '')}"></label>`;
+}
+function bindAffidavit(root) {
+  $$('[data-aff]', root).forEach(el => el.addEventListener('change', () => {
+    const keep = cur.needReapply;
+    cur.docs[el.dataset.aff] = el.value;
+    touch(); cur.needReapply = keep;   // 切結書即時產生，不影響已套用的申請文件
+  }));
+  $$('[data-aff-view]', root).forEach(b => b.onclick = () => {
+    const k = b.dataset.affView;
+    $('#previewTitle').textContent = Affidavit.KINDS[k];
+    $('#previewBody').innerHTML = `<style>${Affidavit.CSS}</style><div class="aff-paper">${Affidavit.html(cur, k)}</div>`;
+    $('#previewModal').showModal();
+  });
+}
 function bindUploads(root, after) {
+  bindAffidavit(root);
   $$('.up', root).forEach(box => {
     const slot = box.dataset.slot; const d = SLOTS[slot];
     $('input[type=file]', box).onchange = async (e) => {
@@ -1918,7 +1999,7 @@ function uploadSections(part) {
   <div class="card"><h2>7. 結構材料材質證明</h2>
     ${cur.docs.rope_nocert ? '<p class="hint">已於 S5-3 勾選「無鋼索材質證明」，破斷荷重採最低強度 d²／20，免附材質證明。</p>' : '<p class="hint">S5-3 填寫之標準破斷荷重須與材質證明一致。</p>'}
     <div class="uploads">${uploadCard('materialCert')}</div></div>
-  <div class="card"><h2>8. 設置時間相關證明文件</h2><div class="uploads">${['setupProof', 'platformReport', 'bizReg'].map(uploadCard).join('')}</div></div>
+  <div class="card"><h2>8. 設置時間相關證明文件</h2>${affidavitHtml()}<div class="uploads">${['setupProof', 'platformReport', 'bizReg'].map(uploadCard).join('')}</div></div>
   <div class="card"><h2>其他附件</h2><div class="uploads">${uploadCard('other')}</div></div>`;
   return part === 'drawing' ? drawing : part === 'setup' ? setup : drawing + setup;
 }
@@ -1985,7 +2066,7 @@ function pSub(pane, page) {
    ============================================================ */
 const PDF_SECTIONS = [
   ['apply', '1. 檢查申請書'], ['spec', '2. 明細表'], ['drawing', '3. 組配圖（正面／側面工程圖、機具照片、吊鉤、車主聯、行照）'],
-  ['calc', '6. 伸臂強度計算書、鋼索吊鉤計算書、安定度計算書、荷重表'], ['material', '7. 鋼索材質證明'], ['setup', '8. 設置時間證明、搭乘設備簽證報告、營利事業登記證'],
+  ['calc', '6. 伸臂強度計算書、鋼索吊鉤計算書、安定度計算書、荷重表'], ['material', '7. 鋼索材質證明'], ['setup', '8. 設置時間切結書、監理資料切結書、設置時間證明、搭乘設備簽證報告、營利事業登記證'],
   ['selfcheck', '9. 自行檢查紀錄'], ['extra', '附. 其他附件']
 ];
 let pdfUrl = null;

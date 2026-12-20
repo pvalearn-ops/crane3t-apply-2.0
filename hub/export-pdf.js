@@ -487,7 +487,14 @@ const PdfExport = (() => {
 
     // 8 設置時間
     B.section(8, '設置時間相關證明文件');
-    if (S.setup) { await B.divider('8', '設置時間相關證明文件', '購買證明、搭乘設備簽證報告、營利事業登記證'); await attach('setupProof', '進口報單／購買發票／購買證明或切結書'); await attach('platformReport', '搭乘設備簽證報告'); await attach('bizReg', '營利事業登記證'); }
+    if (S.setup) { await B.divider('8', '設置時間相關證明文件', '設置時間切結書、監理資料切結書、購買證明、搭乘設備簽證報告、營利事業登記證');
+      for (const [k, name] of Object.entries(Affidavit.KINDS)) await safe(name, async () => {
+        log('產生' + name + '…');
+        await B.addCanvas(await B.captureHtml(Affidavit.html(c, k), Affidavit.CSS, 900), { fit: true, landscape: false });
+      });
+      await attach('setupProof', '進口報單／購買發票／購買證明或切結書');
+      await attach('platformReport', '搭乘設備簽證報告'); await attach('bizReg', '營利事業登記證');
+    }
 
     // 9 自行檢查
     B.section(9, '自行檢查紀錄');

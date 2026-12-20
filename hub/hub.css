@@ -315,3 +315,45 @@ textarea.mono { width: 100%; min-height: 140px; font-family: Consolas, monospace
 .app-footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 16px; padding: 18px 16px 26px; border-top: 1px solid var(--line); margin-top: 24px; font-size: .9rem; color: #334155; text-align: center; }
 .app-footer a { color: #1d4ed8; font-weight: 600; text-decoration: none; }
 .app-footer a:hover { text-decoration: underline; }
+
+/* 申請前提影片：首頁卡片（無申請案時） */
+.video-card { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); width: 100%; max-width: 920px; margin: 22px auto 0; padding: 0; border: 2px solid #bfdbfe; border-radius: 14px; overflow: hidden; background: #fff; font: inherit; color: inherit; text-align: left; cursor: pointer; box-shadow: 0 6px 18px rgba(30,64,175,.12); transition: transform .2s, box-shadow .2s, border-color .2s; }
+.video-card:hover { transform: translateY(-4px); border-color: var(--primary-color); box-shadow: 0 14px 32px rgba(30,64,175,.22); }
+.video-card:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #0f172a; }
+.video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s; }
+.video-card:hover .video-thumb img { transform: scale(1.05); }
+.video-play { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; background: #dc2626; animation: videoPulse 1.8s ease-out infinite; }
+.video-play::after { content: ''; position: absolute; left: 28px; top: 21px; border-style: solid; border-width: 15px 0 15px 24px; border-color: transparent transparent transparent #fff; }
+@keyframes videoPulse { 0% { box-shadow: 0 0 0 0 rgba(220,38,38,.6); } 100% { box-shadow: 0 0 0 26px rgba(220,38,38,0); } }
+.video-info { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 10px; padding: 20px 24px; }
+.video-tag { font-size: .8rem; font-weight: 700; color: var(--warn); background: var(--warn-bg); padding: 3px 10px; border-radius: 99px; }
+.video-name { font-size: 1.2rem; font-weight: 800; line-height: 1.5; color: #0f172a; }
+.video-desc { font-size: .88rem; line-height: 1.6; color: var(--muted); }
+.empty.after-video { padding: 22px 20px 8px; }
+/* 申請前提影片：彈出視窗（寬度同時受視窗高度限制，維持 16:9 完整可見） */
+.modal-dialog.video-dialog { width: min(94vw, 1200px, calc((92vh - 60px) * 16 / 9)); max-width: none; padding: 0; overflow: hidden; background: #0f172a; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.video-dialog::backdrop { background: rgba(2,6,23,.78); backdrop-filter: blur(4px); animation: videoFade .35s; transition: opacity .24s; }
+.video-dialog.closing::backdrop { opacity: 0; }
+@keyframes videoFade { from { opacity: 0; } }
+.video-bar { display: flex; align-items: center; gap: 14px; padding: 9px 14px; color: #f8fafc; }
+.video-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-bar a { color: #93c5fd; font-size: .85rem; white-space: nowrap; }
+.video-bar .btn { white-space: nowrap; }
+.video-frame { aspect-ratio: 16 / 9; background: #000; }
+.video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 700px) { .video-card { grid-template-columns: 1fr; } .video-info { padding: 16px; } .video-bar a { display: none; } }
+@media (prefers-reduced-motion: reduce) { .video-play, .video-dialog::backdrop { animation: none; } .video-card, .video-thumb img { transition: none; } }
+
+/* S6 第 8 項：切結書 */
+.aff-date input { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.aff-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
+.aff-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid #93c5fd; border-radius: 10px; background: #f8fbff; }
+.aff-card .t { font-weight: 700; } .aff-card .t .req { color: var(--ng); }
+.aff-card .d { font-size: .82rem; color: var(--muted); }
+.aff-card .callout { margin: 0; }
+.aff-card .btn { align-self: flex-start; margin-top: auto; }
+.aff-date { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; font-size: .88rem; font-weight: 700; color: #334155; }
+.aff-paper { margin: 20px; box-shadow: 0 4px 18px rgba(0,0,0,.18); flex-shrink: 0; }
+@media (max-width: 1000px) { .preview-body:has(.aff-paper) { justify-content: flex-start; } .aff-paper { zoom: .38; } }
+@media (min-width: 600px) and (max-width: 1000px) { .aff-paper { zoom: .6; } }

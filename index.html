@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>未滿三公噸起重機申請</title>
   <link rel="stylesheet" href="荷重表/style.css?v=20261114j">
-  <link rel="stylesheet" href="hub/hub.css?v=20261212a">
+  <link rel="stylesheet" href="hub/hub.css?v=20261220e">
 </head>
 <body>
 
@@ -112,6 +112,14 @@
   <div id="previewBody" class="preview-body"></div>
 </dialog>
 
+<!-- 申請前提影片（YouTube 嵌入；開啟時才載入播放器，關閉即停止播放） -->
+<dialog id="videoModal" class="modal-dialog video-dialog" aria-labelledby="videoTitle">
+  <div class="video-bar"><b id="videoTitle"></b>
+    <a id="videoLink" target="_blank" rel="noopener">在 YouTube 開啟 ↗</a>
+    <button class="btn btn-outline" id="btnVideoClose">✕ 關閉</button></div>
+  <div class="video-frame" id="videoFrame"></div>
+</dialog>
+
 <!-- 匯出 -->
 <dialog id="exportModal" class="modal-dialog">
   <div class="modal-content">
@@ -150,10 +158,11 @@
 <script src="shared/tw-zip.js?v=20261114j"></script>
 <script src="shared/pdf-tools.js?v=20261114j"></script>
 <script src="hub/drawings.js?v=20261114j"></script>
-<script src="hub/export-pdf.js?v=20261218a"></script>
+<script src="hub/affidavit.js?v=20261220e"></script>
+<script src="hub/export-pdf.js?v=20261220e"></script>
 <script src="荷重性能表資料庫/crane-db.js?v=20261211a"></script>
 <script src="伸臂強度/boom-geo.js?v=20261114j"></script>
 <script src="伸臂強度/boom-db.js?v=20261207c"></script>
-<script src="hub/app.js?v=20261218a"></script>
+<script src="hub/app.js?v=20261220e"></script>
 </body>
 </html>
