@@ -215,7 +215,7 @@ $('#fileImportCase').addEventListener('change', async (e) => {
 /* ============================================================
    申請前提影片（YouTube 嵌入彈出視窗）
    ============================================================ */
-const VIDEO = { id: 'kUaq3BAMjFM', title: '未滿三公噸申請前自行安定度試驗介紹' };
+const VIDEO = { id: 'lvUAPTlA3oQ', title: '未滿三公噸申請前自行安定度試驗介紹' };
 let videoFrom = null;   // 開啟視窗的卡片／按鈕：視窗由此處放大展開、關閉時縮回
 function videoAnim(closing) {
   const m = $('#videoModal');
