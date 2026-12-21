@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261220g';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261221c';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -1112,7 +1112,7 @@ function completenessHtml() {
 }
 /* 選用資料庫機型：帶入荷重性能表、伸臂長度、原吊升荷重、撐座寬度、起伏角、吊鉤重量 */
 function pickModel(id) {
-  const m = window.CRANE_DB && CRANE_DB.get(id), B = BOOM_MACHINES()[id];
+  const m = window.CRANE_DB && CRANE_DB.get(id), B = BOOM_MACHINES()[id] || BOOM_MACHINES()[normModel(id)];   // 伸臂資料庫鍵值為去除符號之型號
   if (!m && !B) return false;
   const has = cur.origChart.booms.length || (cur.boom.stages_m || []).some(x => N(x) > 0) || cur.stab.Lw || cur.crane.model;
   if (has && !confirm(`以 ${id} 的原廠資料取代目前的荷重性能表、伸臂長度、撐座寬度、起重機型號等欄位？`)) return false;
