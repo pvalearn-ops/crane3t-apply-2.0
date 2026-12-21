@@ -52,7 +52,7 @@ const SUBPAGES = {
   'doc-selfcheck': { title: '9. 自行檢查紀錄', src: '自行檢查紀錄表/移動式起重機自行檢查紀錄.html', tip: '表頭與規格已帶入；請依實際檢查結果點選「結果」欄（按一下 V，再按一下 /）。' }
 };
 const STEP_PAGES = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'];
-const SUB_VER = '20261221c';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
+const SUB_VER = '20261221d';   // 子頁面版本（更新子頁面後調整，避免瀏覽器使用舊快取）；亦顯示於頁首供確認目前版本
 { const v = document.getElementById('appVer'); if (v) { v.textContent = '版本 ' + SUB_VER.replace(/^(\d{4})(\d{2})(\d{2})(\w*)$/, '$1.$2.$3$4'); v.title = '目前網頁版本；更新後請重新整理（Ctrl＋F5）以載入最新版'; } }
 
 /* ---------------- 路徑工具 ---------------- */
@@ -969,14 +969,16 @@ function bindBasicCards(pane, rerender) {
   };
   // 空重、車高、軸距、輪距影響下方 S2-6 的帶入／推估值：離開欄位時重繪，並保留游標位置
   const AFFECT = ['vehicle.empty_weight_kg', 'vehicle.height_cm', 'vehicle.wheelbase_cm', 'vehicle.front_track_cm', 'vehicle.rear_track_cm'];
-  AFFECT.forEach(k => { const el = $(`[data-k="${k}"]`, pane); if (el) el.addEventListener('change', () => {
+  AFFECT.forEach(k => { $$(`[data-k="${k}"]`, pane).forEach(el => el.addEventListener('change', () => {   // 軸距於 S2-2、S2-6 各有一欄，兩欄連動
     flush();
     setTimeout(() => {
-      const a = document.activeElement, nextK = a && a.dataset ? a.dataset.k : null;
+      // 以「欄位＋同名欄位中的第幾個」記住游標（同名欄位不跳到另一處）
+      const a = document.activeElement, ds = (a && a.dataset) || {};
+      const sel = ds.k ? `[data-k="${ds.k}"]` : ds.stab ? `[data-stab="${ds.stab}"]` : null, at = sel ? $$(sel, pane).indexOf(a) : -1;
       rerender(); renderNav();
-      const n = nextK && $(`[data-k="${nextK}"]`, pane); if (n) n.focus();
+      const n = at >= 0 && $$(sel, pane)[at]; if (n) n.focus({ preventScroll: true });
     }, 0);
-  }); });
+  })); });
 }
 
 /* 每次 AI 解析前提醒：資料會上傳至 Google Gemini，需使用者再次確認 */
@@ -1372,10 +1374,10 @@ function pStep2(pane) {
     <div class="fgrid wide">
       ${DF('Wb', '起重機總重量 Wb（車重＋起重機）', 'kg', '請於 S2-2 填寫空重')}
       ${DF('Wf', '腳架、立柱（含旋轉座）重量 Wf', 'kg', '')}
-      ${cur.hasChart === false ? `<div class="field"><span>吊具組（吊鉤）重量 Wh <span class="tag link">S1-3</span></span><div class="unit-in"><input readonly value="${esc(cur.stab.Wh)}" class="${N(cur.stab.Wh) > 0 ? '' : 'missing'}"><em>kg</em></div><small>${N(cur.stab.Wh) > 0 ? '取自 S1-3' : '<span style="color:var(--ng)">請於 S1-3 填寫</span>'}</small></div>` : DF('Wh', '吊具組（吊鉤）重量 Wh', 'kg', '請於 S1-3 填吊升荷重，或輸入吊鉤秤重值')}
+      ${cur.hasChart === false ? `<div class="field"><span>吊具組（吊鉤）重量 Wh <span class="tag link">S1-3</span></span><div class="unit-in"><input data-stab="Wh" inputmode="decimal" value="${esc(cur.stab.Wh)}" class="${N(cur.stab.Wh) > 0 ? '' : 'missing'}"><em>kg</em></div><small>${N(cur.stab.Wh) > 0 ? '取自 S1-3；可直接修改，S1-3 同步更新' : '<span style="color:var(--ng)">請填寫吊鉤重量</span>'}</small></div>` : DF('Wh', '吊具組（吊鉤）重量 Wh', 'kg', '請於 S1-3 填吊升荷重，或輸入吊鉤秤重值')}
       ${DF('thetaM', '伸臂最大起伏角 θm', '度', '')}
       ${F('stab.Lw', '外伸撐座全伸寬度 Lw', { unit: 'cm', num: true, req: true, hint: '實測左右撐座中心距；從資料庫選型號時自動帶入全張寬度。套用後標註於正面工程圖' })}
-      <div class="field"><span>軸距 H <span class="tag link">帶入</span></span><div class="unit-in"><input readonly value="${esc(cur.vehicle.wheelbase_cm)}" class="${N(cur.vehicle.wheelbase_cm) > 0 ? ((cur.aiFilled || []).includes('vehicle.wheelbase_cm') ? 'ai-filled' : 'est-val') : 'missing'}"><em>cm</em></div><small>${N(cur.vehicle.wheelbase_cm) > 0 ? '取自 S2-2 車籍資料' : '<span style="color:var(--ng)">請於 S2-2 填寫軸距</span>'}</small></div>
+      <div class="field"><span>軸距 H <span class="tag link">帶入</span></span><div class="unit-in"><input data-k="vehicle.wheelbase_cm" inputmode="decimal" value="${esc(cur.vehicle.wheelbase_cm)}" class="${N(cur.vehicle.wheelbase_cm) > 0 ? ((cur.aiFilled || []).includes('vehicle.wheelbase_cm') ? 'ai-filled' : 'est-val') : 'missing'}"><em>cm</em></div><small>${N(cur.vehicle.wheelbase_cm) > 0 ? '帶入：S2-2 車籍資料軸距；可直接修改，S2-2 同步更新' : '<span style="color:var(--ng)">請填寫軸距</span>'}</small></div>
       ${DF('B1', '前輪距 B1', 'cm', '請於 S2-2 填寫前輪距')}
       ${DF('B2', '後輪距 B2', 'cm', '請於 S2-2 填寫後輪距')}
       ${DF('S', '前輪中心至旋轉中心距離 S', 'cm', '')}
