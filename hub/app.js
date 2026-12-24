@@ -1730,6 +1730,13 @@ function seedPhotoAnnotations(c, onlyIfNew) {
   Store.subSet(c.id, 'crane_photo_annotations', ph);
 }
 
+/* 明細表「台車」＝下方車台的廠牌型式；車籍資料若夾帶吊桿（起重機）廠牌（例「TADANO 國瑞…」）則去除 */
+const CRANE_BRANDS = /多田野|古河|前田製作所|加藤製作所|(?<![A-Za-z0-9])(?:TADANO|UNIC|FURUKAWA|MAEDA|KATO|HIAB|PALFINGER|FASSI)(?![A-Za-z0-9])/gi;
+function carrierInfo(v) {
+  return [v.make, v.model].map(x => String(x || '').replace(CRANE_BRANDS, ' ').replace(/[(（]\s*[)）]/g, ' ')
+    .replace(/\s+/g, ' ').replace(/^[\s\/／、,，+＋・-]+|[\s\/／、,，+＋・-]+$/g, '')).filter(Boolean).join(' ');
+}
+
 /* 將 S1～S5 的資料寫入各文件頁面（只在「套用」時執行） */
 function syncDocs(c) {
   const id = c.id, r = c.result && c.result.ok ? c.result : null, D = c.docs || {};
@@ -1783,7 +1790,7 @@ function syncDocs(c) {
   S('owner_name', c.company.owner); S('company_tel', c.company.tel); S('contact_tel', c.company.mobile);
   S('install_address', siteAddress(c));
   S('crane_model_type', craneType);
-  S('carrier_info', [c.vehicle.make, c.vehicle.model].filter(Boolean).join(' '));
+  if (ok(c.vehicle.make) || ok(c.vehicle.model)) spec.carrier_info = carrierInfo(c.vehicle);
   S('mfg_company', c.crane.maker); S('mfg_serial', c.crane.serial);
   const ym = /^(\d{4})-(\d{1,2})/.exec(c.crane.mfg_year || '');
   if (ym) { spec.mfg_year = +ym[1] - 1911; spec.mfg_month = +ym[2]; } else S('mfg_year', c.crane.mfg_year);
